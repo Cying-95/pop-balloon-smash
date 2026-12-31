@@ -188,12 +188,15 @@ function balloon(color: string, pose: number) {
   g.add(new T.Mesh(new T.TubeGeometry(ribbon, 20, 0.018, 6, false), skin));
   return { g, eyes };
 }
-export const slots = 12;
+import { field, hands } from "./flow";
+const slots = field.length;
 const toys = Array.from({ length: slots }, (_, i) =>
   [0, 1, 2].map((n) => balloon(colors[i % colors.length], n)),
 );
-const bot = group(scene),
-  poses = [0, 1, 2].map((n) => hand(bot, ivory, n, true));
+const bots = hands.map(() => {
+  const bot = group(scene);
+  return { bot, poses: [0, 1, 2].map((n) => hand(bot, ivory, n, true)) };
+});
 const bursts = toys.map((_, i) => {
   const wave = new T.Mesh(
     new T.RingGeometry(0.96, 1, 64),
@@ -214,15 +217,7 @@ const bursts = toys.map((_, i) => {
   );
   return { wave, bits };
 });
-export function draw(
-  t: number,
-  active: boolean,
-  layout: number[],
-  age: number,
-  pose: number,
-  popped: number[],
-  round: number,
-) {
+export function draw(t: number, active: boolean, age: number) {
   const w = innerWidth,
     h = innerHeight,
     height = (12 * h) / w;
@@ -235,45 +230,35 @@ export function draw(
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
     renderer.setSize(w, h, false);
   }
-  const phone = w < h,
-    hit = age >= 0 && age < 800;
+  const hit = age >= 0 && age < 800;
   camera.top = height / 2;
   camera.bottom = -height / 2;
   camera.updateProjectionMatrix();
   camera.position.x =
-    hit && age > 130
-      ? 0.06 * Math.sin(age * 0.16) * Math.exp(-(age - 130) / 115)
+    hit && age > 32
+      ? 0.06 * Math.sin(age * 0.16) * Math.exp(-(age - 32) / 115)
       : 0;
-  const columns = phone ? 3 : 6,
-    rows = slots / columns;
-  const cell = (height * 0.59) / rows;
+  const unit = 12 / w;
   toys.forEach((variants, i) => {
-    const visible = active || i < 3,
-      p = active ? layout[i] : [0, 2, 1][i];
-    const elapsed = active ? t - popped[i] : -Infinity;
-    const burst = elapsed >= 155;
-    const main = i === 0;
-    const scale = active
-      ? Math.min(5.2 / columns, cell * 0.34) * (1 + 0.05 * Math.sin(i * 7))
-      : Math.min(1.55, height * 0.138);
-    const x = active
-      ? (((i % columns) + 0.5) / columns - 0.5) * 11.55 +
-        0.13 * Math.sin(t * 0.0015 + i * 5)
-      : (i - 1) * 3.56;
-    const y =
-      (active
-        ? height * 0.26 -
-          cell * (Math.floor(i / columns) + 0.5) +
-          (p === 0 ? 0.3 : 0) * scale
-        : -height * 0.047) +
-      Math.sin(t * 0.0026 + i * 4) * scale * 0.115;
+    const b = field[i],
+      visible = active ? b.live : i < 3;
+    const p = active ? b.pose : [0, 2, 1][i];
+    const elapsed = active ? t - b.pop : -Infinity,
+      burst = elapsed >= 75;
+    const scale = active ? b.r * unit : Math.min(1.55, height * 0.138);
+    const x = active ? b.x * unit - 6 : (i - 1) * 3.56;
+    const y = active
+      ? height / 2 - b.y * unit
+      : -height * 0.047 + Math.sin(t * 0.0026 + i * 4) * scale * 0.115;
+    const main = i % 2 === 0;
+    const round = b.born;
     variants.forEach(({ g, eyes }, j) => {
       g.visible = visible && j === p && !burst;
       if (!g.visible) return;
       g.position.set(x, y, main ? 0 : -1);
       const squeeze =
         active && elapsed > 0
-          ? Math.sin(Math.min(1, elapsed / 175) * Math.PI)
+          ? Math.sin(Math.min(1, elapsed / 94) * Math.PI)
           : 0;
       const enter = active ? Math.min(1, (t - round) / 260) : 1;
       g.scale.setScalar(
@@ -281,7 +266,7 @@ export function draw(
       );
       g.scale.y *= 1 - 0.29 * squeeze;
       g.scale.x *= 1 + 0.23 * squeeze;
-      g.rotation.z = 0.095 * Math.sin(t * 0.002 + i);
+      g.rotation.z = 0.13 * Math.sin(t * 0.002 + i);
       eyes.forEach(
         (e) =>
           (e.scale.y =
@@ -289,7 +274,7 @@ export function draw(
       );
     });
     const { wave, bits } = bursts[i];
-    const u = (elapsed - 155) / 530;
+    const u = (elapsed - 75) / 530;
     wave.visible = visible && burst && u < 1;
     if (wave.visible) {
       wave.position.set(x, y, 2);
@@ -306,15 +291,19 @@ export function draw(
       b.scale.set(0.062, 0.135, 0.04).multiplyScalar((1 - u * u) * scale);
     });
   });
-  bot.visible = active && pose >= 0;
-  poses.forEach((o, i) => (o.visible = i === pose));
-  bot.rotation.z = 0.8;
-  const reach = hit ? Math.max(0, 1 - Math.abs(age - 135) / 180) : 0;
-  bot.position.set(
-    4.85 - reach * 1.35,
-    -height * 0.395 + reach * height * 0.1,
-    4,
-  );
-  bot.scale.setScalar(Math.min(0.87, height * 0.086));
+  bots.forEach(({ bot, poses }, i) => {
+    const cursor = hands[i];
+    bot.visible = active && cursor.pose >= 0 && t - cursor.seen < 170;
+    poses.forEach((o, j) => (o.visible = j === cursor.pose));
+    const k = Math.min(height * 0.063, 0.55);
+    const side = cursor.x > w / 2 ? 1 : -1;
+    bot.rotation.z = side * 0.65;
+    bot.position.set(
+      cursor.x * unit - 6 + side * k * 0.87,
+      height / 2 - cursor.y * unit - k * 1.17,
+      4,
+    );
+    bot.scale.set(side * k, k, k);
+  });
   renderer.render(scene, camera);
 }

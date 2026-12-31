@@ -1,6 +1,6 @@
 let sound = true;
 import "./showdown.css";
-import { draw, slots } from "./arena";
+import { draw } from "./arena";
 import {
   FilesetResolver,
   HandLandmarker,
@@ -29,34 +29,106 @@ let model: HandLandmarker | undefined,
   active = false,
   points = 0,
   combo = 0,
-  candidate = -1,
-  pose = -1,
-  round = 0,
   start = 0,
   last = -1,
-  stable = 0,
   hit = -Infinity,
-  previous = -1;
-const layout = Array.from({ length: slots }, (_, i) => i % 3);
-const popped = Array<number>(slots).fill(Infinity);
-function deal(t: number) {
-  for (let i = slots - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [layout[i], layout[j]] = [layout[j], layout[i]];
+  best = 0,
+  total = 0,
+  feverUntil = 0,
+  freeze = 0;
+import { field, flow, hands, resetFlow, sweep, type Bubble } from "./flow";
+const trail = document.createElement("canvas");
+document.querySelector("#stage")!.after(trail);
+const ctx = trail.getContext("2d")!;
+const effects: (Bubble & {
+  time: number;
+  score: number;
+  angle: number;
+  chain: number;
+})[] = [];
+function paint(t: number) {
+  if (trail.width !== innerWidth || trail.height !== innerHeight) {
+    trail.width = innerWidth;
+    trail.height = innerHeight;
   }
-  popped.fill(Infinity);
-  round = t;
-  stable = 0;
-  candidate = -1;
-}
-function remainingShapes() {
-  return [...new Set(layout.filter((_, i) => popped[i] === Infinity))];
+  ctx.clearRect(0, 0, innerWidth, innerHeight);
+  if (!active) return;
+  ctx.lineCap = "round";
+  for (const h of hands) {
+    h.trail = h.trail.filter((v) => t - v.t < 195);
+    const color = ["#ff8051", "#18afa1", "#8f69ff"][h.pose] || "#596586";
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 10;
+    for (let j = 1; j < h.trail.length; j++) {
+      const a = h.trail[j - 1],
+        b = h.trail[j];
+      ctx.lineWidth = 15 * (1 - (t - b.t) / 200);
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.strokeStyle = "white";
+      ctx.lineWidth *= 0.48;
+      ctx.stroke();
+    }
+    if (t - h.seen > 170) continue;
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, 17, 0, 7);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = "white";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "white";
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, 4, 0, 7);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.textAlign = "center";
+    ctx.font = "bold 16px system-ui";
+    ctx.fillStyle = "#19284a";
+    ctx.fillText(names[h.pose] ?? "?", h.x, h.y - 26);
+  }
+  ctx.shadowBlur = 0;
+  for (const e of effects) {
+    const u = (t - e.time) / 680;
+    if (u < 0 || u >= 1) continue;
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    ctx.globalAlpha = Math.min(1, (1 - u) * 3);
+    if (u < 0.34) {
+      ctx.save();
+      ctx.rotate(e.angle);
+      ctx.lineWidth = (1 - u * 2.9) * 10;
+      ctx.strokeStyle = "white";
+      ctx.shadowBlur = 16;
+      ctx.shadowColor = "#ff9c38";
+      ctx.beginPath();
+      ctx.moveTo(-e.r * 1.6, 0);
+      ctx.lineTo(e.r * 1.6, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.translate(0, -u * 74);
+    ctx.textAlign = "center";
+    ctx.font =
+      "italic 1000 " + Math.max(22, Math.min(54, e.r * 0.79)) + "px Arial";
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = "#fffbee";
+    ctx.fillStyle = e.chain >= 3 ? "#fe5522" : "#263862";
+    ctx.strokeText("+" + e.score, 0, 0);
+    ctx.fillText("+" + e.score, 0, 0);
+    ctx.restore();
+  }
+  while (effects.length && t - effects[0].time > 680) effects.shift();
 }
 let noise: AudioBuffer | undefined;
 function pop(i: number) {
   if (!audio || !sound) return;
   const a = audio,
-    t = a.currentTime + i * 0.076;
+    t = a.currentTime + i * 0.028;
   if (!noise) {
     noise = a.createBuffer(1, Math.floor(a.sampleRate * 0.14), a.sampleRate);
     const data = noise.getChannelData(0);
@@ -78,17 +150,17 @@ function pop(i: number) {
   const crack = a.createBufferSource();
   crack.buffer = noise;
   crack.playbackRate.value = 0.9 + i * 0.1;
-  output(crack, t + 0.094, 0.23, 0.075);
+  output(crack, t + 0.022, 0.23, 0.075);
   const bass = a.createOscillator();
-  bass.frequency.setValueAtTime(370 + 90 * i, t + 0.09);
+  bass.frequency.setValueAtTime(370 + 90 * i, t + 0.016);
   bass.frequency.exponentialRampToValueAtTime(52, t + 0.21);
-  output(bass, t + 0.09, 0.32, 0.21);
+  output(bass, t + 0.016, 0.23, 0.21);
   const snap = a.createOscillator();
-  snap.frequency.setValueAtTime(650 + 110 * i + (combo % 5) * 36, t + 0.13);
+  snap.frequency.setValueAtTime(650 + 110 * i + (combo % 5) * 36, t + 0.055);
   snap.frequency.exponentialRampToValueAtTime(1180 + i * 135, t + 0.19);
-  output(snap, t + 0.13, 0.08, 0.14);
+  output(snap, t + 0.055, 0.08, 0.14);
 }
-function finish(msg = "照着气球比手势，一次爆一串") {
+function finish(msg = "比出相同手势，挥手切爆气球") {
   session++;
   active = false;
   (video.srcObject as MediaStream | null)?.getTracks().forEach((s) => s.stop());
@@ -135,11 +207,11 @@ async function begin() {
     );
     if (id !== session) return;
     active = true;
-    points = combo = stable = start = 0;
-    deal(performance.now());
+    points = combo = best = total = feverUntil = freeze = start = 0;
+    last = -1;
     hit = -Infinity;
-    pose = last = -1;
-    previous = -1;
+    resetFlow(performance.now());
+    effects.length = 0;
     document.body.classList.add("play");
     el("notice").hidden = true;
   } catch {
@@ -149,48 +221,80 @@ async function begin() {
 function track(t: number) {
   if (!model || video.readyState < 2 || last === video.currentTime) return;
   last = video.currentTime;
-  const moves: number[] = model
-    .detectForVideo(video, t)
-    .landmarks.map(classify);
-  const choices = remainingShapes();
-  const pick = moves.find((m) => m !== previous && choices.includes(m));
-  pose = pick ?? moves.find((m) => m >= 0) ?? -1;
-  if (pick === undefined) {
-    stable = 0;
-    candidate = -1;
-    return;
+  const detected = model.detectForVideo(video, t).landmarks;
+  const free = new Set(hands);
+  let n = 0;
+  for (const p of detected) {
+    const shape = classify(p);
+    // Use a stable point at the base of the fingers across pose changes.
+    const palm = [5, 9, 13, 17].map((i) => p[i]);
+    const clamp = (x: number) => Math.max(0.012, Math.min(0.988, x));
+    const x =
+      innerWidth *
+      clamp(0.5 + (0.5 - palm.reduce((a, v) => a + v.x, 0) / 4) * 1.27);
+    const y =
+      innerHeight *
+      clamp(0.5 + (palm.reduce((a, v) => a + v.y, 0) / 4 - 0.5) * 1.32);
+    const distance = (h: (typeof hands)[number]) =>
+      Math.hypot(h.x - x, h.y - y);
+    const h = [...free].sort((a, b) => distance(a) - distance(b))[0];
+    if (!h) break;
+    free.delete(h);
+    const gap = t - h.seen,
+      d = distance(h);
+    const fresh = gap > 190 || d > Math.hypot(innerWidth, innerHeight) * 0.55;
+    const alpha = fresh ? 1 : 1 - Math.exp(-gap / (d > 22 ? 10 : 40));
+    const from = { x: h.x, y: h.y },
+      prev = h.pose;
+    h.x += (x - h.x) * alpha;
+    h.y += (y - h.y) * alpha;
+    h.seen = t;
+    h.pose = shape;
+    if (fresh || shape !== prev) {
+      h.trail = [];
+      from.x = h.x;
+      from.y = h.y;
+    }
+    h.trail.push({ x: h.x, y: h.y, t });
+    if (shape < 0) continue;
+    for (const b of field) {
+      if (
+        !b.live ||
+        b.pose !== shape ||
+        isFinite(b.pop) ||
+        b.y < innerHeight * 0.13 ||
+        b.y > innerHeight * 0.95
+      )
+        continue;
+      if (sweep(from, h, b) > b.r * 1.16 + 12) continue;
+      start ||= t;
+      combo = t - hit < 1550 ? combo + 1 : 1;
+      hit = t;
+      total++;
+      best = Math.max(best, combo);
+      if (combo % 5 === 0) feverUntil = t + 3400;
+      freeze = t + (combo >= 3 ? 65 : 36);
+      b.pop = t;
+      pop(Math.min(5, n++));
+      const bonus =
+        (100 + 25 * Math.min(4, combo - 1)) * (t < feverUntil ? 2 : 1);
+      points += bonus;
+      effects.push({
+        ...b,
+        time: t,
+        score: bonus,
+        chain: combo,
+        angle: Math.atan2(h.y - from.y, h.x - from.x),
+      });
+      for (const f of field) {
+        const dx = f.x - b.x,
+          dy = f.y - b.y,
+          len = Math.hypot(dx, dy);
+        if (f.live && len > 0 && len < b.r * 3.2)
+          f.vx += (dx / len) * b.r * 1.45;
+      }
+    }
   }
-  if (candidate !== pick) {
-    candidate = pick;
-    stable = t;
-    return;
-  }
-  if (t - stable < 125 || t - round < 300) return;
-  start ||= t;
-  hit = t;
-  previous = pick;
-  combo++;
-  let count = 0;
-  layout.forEach((m, i) => {
-    if (m !== pick || popped[i] !== Infinity) return;
-    popped[i] = t + count * 76;
-    pop(count++);
-  });
-  const bonus = count * 100;
-  points += bonus;
-  el("feedback")
-    .getAnimations()
-    .forEach((a) => a.cancel());
-  text("feedback", "+" + bonus);
-  el("feedback").animate(
-    [
-      { opacity: 0, scale: ".45" },
-      { opacity: 1, scale: "1.22", offset: 0.24 },
-      { opacity: 1, scale: "1", offset: 0.62 },
-      { opacity: 0, translate: "0 -65px" },
-    ],
-    { duration: 850, fill: "forwards" },
-  );
 }
 el("cam").onclick = begin;
 el("reset").onclick = () => {
@@ -213,8 +317,9 @@ function tick() {
   const t = performance.now();
   if (active) {
     const remaining = start ? Math.max(0, 45 - (t - start) / 1000) : 45;
-    if (remaining > 0 && !remainingShapes().length && t - hit >= 930) deal(t);
-    if (remaining > 0 && t - hit > 300)
+    const fever = t < feverUntil || remaining <= 8;
+    if (remaining > 0) flow(t, t < freeze, fever);
+    if (remaining > 0)
       try {
         track(t);
       } catch {
@@ -224,38 +329,34 @@ function tick() {
       }
     text("clock", "00:" + String(Math.ceil(remaining)).padStart(2, "0"));
     text("score", points + " PTS");
-    const available = remainingShapes();
-    text("mode", combo + "× COMBO  •  " + points / 100 + " POPS");
+    if (t - hit > 1550) combo = 0;
+    text("mode", total + " POPS  •  " + best + " BEST");
     text(
       "title",
-      !available.length
-        ? "ALL CLEAR!"
-        : !start
-          ? "任选手势"
-          : available.length === 3
-            ? "换个手势"
-            : available.map((n) => names[n]).join("  /  "),
+      combo >= 2
+        ? (fever ? "FEVER  " : "") + combo + "× COMBO"
+        : fever
+          ? "FEVER"
+          : "",
     );
     text(
       "hint",
-      !start
-        ? "比出相同手势，首串爆破后开始计时"
-        : !available.length
-          ? "全消！下一波来了"
-          : available.length === 3
-            ? "换一个手势开始新一波"
-            : "换手势引爆剩下的气球",
-    );
-    (el("bar").firstElementChild as HTMLElement).style.width =
+      !hands.some((h) => t - h.seen < 200)
+        ? "抬手移动光圈，划过同手势气球"
+        : !start
+          ? "用光圈划过相同手势的气球"
+          : "换手势切不同气球 · 连切 5 个触发双倍",
+    );(el("bar").firstElementChild as HTMLElement).style.width =
       (remaining / 45) * 100 + "%";
     if (!remaining && t - hit >= 930) {
-      finish("共爆破 " + points / 100 + " 个气球 · " + combo + " 次连击");
+      finish("共爆破 " + total + " 个气球 · 最高 " + best + " 连击");
       text("title", points + " PTS");
       text("mode", "ROUND COMPLETE");
       text("cam", "再来一局");
     }
   }
-  draw(t, active, layout, t - hit, pose, popped, round);
+  draw(t, active, t - hit);
+  paint(t);
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
