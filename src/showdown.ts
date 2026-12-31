@@ -1,3 +1,4 @@
+let sound=true;
 import "./showdown.css";
 import { draw } from "./arena";
 import {
@@ -11,228 +12,7 @@ const text = (id: string, s: string) => {
 };
 const video = document.querySelector("video")!;
 const names = ["石头", "布", "剪刀"];
-let audio: AudioContext | undefined,
-  sound = true;
-function beep(freq: number, duration = 0.12) {
-  if (!sound || !audio) return;
-  const a = audio,
-    o = a.createOscillator(),
-    g = a.createGain(),
-    t = a.currentTime;
-  o.frequency.setValueAtTime(freq, t);
-  o.frequency.exponentialRampToValueAtTime(freq * 0.3, t + duration);
-  g.gain.setValueAtTime(0.14, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t + duration);
-  o.connect(g).connect(a.destination);
-  o.start();
-  o.stop(t + duration);
-}
-let secondPose = 0,
-  pending = false;
-let tracker: HandLandmarker | undefined,
-  session = 0,
-  lastFrame = -1;
-let playing = false,
-  usingCamera = false,
-  start = 0,
-  points = 0,
-  combo = 0,
-  best = 0,
-  round = 0,
-  deadline = 0,
-  lock = 0,
-  hitTime = -1000,
-  win = false,
-  pose = 0,
-  tilt = 0,
-  phase = 0,
-  power = 0,
-  held = 0,
-  span = 0;
-let targets = [2],
-  side = 0,
-  stable = "",
-  since = 0,
-  previous = "",
-  message = "",
-  success = false;
-const now = () => performance.now();
-const correct = (n: number) => (n + 1) % 3;
-const next = (n: number) => (n + 1 + Math.floor(Math.random() * 2)) % 3;
-function challenge(t: number) {
-  round++;
-  side = 0;
-  stable = "";
-  since = t;
-  const first = round === 1 ? 2 : next(targets[0]);
-  targets = phase === 2 ? [first, next(first)] : [first];
-  deadline = t + [3600, 2000, 4400, 2400, 8000][phase];
-}
-function result(ok: boolean, msg: string) {
-  const t = now();
-  win = ok;
-  message = msg;
-  hitTime = t;
-  lock = t + (ok ? 560 : 440);
-  if (ok) {
-    combo++;
-    best = Math.max(combo, best);
-    beep(250 + combo * 38);
-    setTimeout(() => beep(115, 0.18), 90);
-  } else {
-    combo = 0;
-    beep(125);
-  }
-  points += ok
-    ? (phase === 4 ? 500 : phase === 2 ? 200 : 100) *
-      Math.min(3, 1 + Math.floor(combo / 5))
-    : 0;
-  if (phase === 4) {
-    success = true;
-    return;
-  }
-  pending = true;
-}
-function answer(n: number) {
-  if (!playing || pending || now() < lock || phase === 4) return;
-  if (side === 1) secondPose = n;
-  else pose = n;
-  if (n !== correct(targets[side]))
-    return result(false, n === targets[side] ? "平手" : "再试一次");
-  if (phase === 2 && side === 0) {
-    side = 1;
-    beep(480);
-    return;
-  }
-  result(true, phase === 2 ? "SYNC!" : combo >= 4 ? "PERFECT!" : "+100");
-}
-function stop() {
-  pending = false;
-  session++;
-  playing = false;
-  usingCamera = false;
-  (video.srcObject as MediaStream | null)?.getTracks().forEach((t) => t.stop());
-  video.srcObject = null;
-  document.body.classList.remove("play");
-  for (const id of ["reset", "keys", "pull"]) el(id).hidden = true;
-  el("start").hidden = false;
-  text("feedback", "");
-}
-function home() {
-  stop();
-  round = 0;
-  power = 0;
-  win = false;
-  hitTime = -1000;
-  text("clock", "00:45");
-  text("score", "0 PTS");
-  text("mode", "ROCK • PAPER • SCISSORS");
-  el("title").innerHTML = "SQUISH <em>SHOWDOWN</em>";
-  text("hint", "看捏捏出招，用克制它的手势赢下对决");
-  el("bar").firstElementChild!.setAttribute("style", "width:100%");
-}
-async function begin(cam: boolean) {
-  home();
-  audio ??= new AudioContext();
-  void audio.resume();
-  const id = session;
-  el("start").hidden = true;
-  el("reset").hidden = false;
-  if (cam) {
-    text("hint", "正在准备手势识别，请允许摄像头访问…");
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: 640, height: 480 },
-        audio: false,
-      });
-      if (session !== id) {
-        stream.getTracks().forEach((t) => t.stop());
-        return;
-      }
-      video.srcObject = stream;
-      await video.play();
-      const base = new URL("./mediapipe/", location.href).href;
-      tracker ??= await HandLandmarker.createFromOptions(
-        await FilesetResolver.forVisionTasks(base + "wasm"),
-        {
-          baseOptions: { modelAssetPath: base + "hand_landmarker.task" },
-          runningMode: "VIDEO",
-          numHands: 2,
-        },
-      );
-      if (id !== session) return;
-    } catch {
-      if (id === session) {
-        home();
-        text("hint", "摄像头或模型不可用，请检查权限，或选择触屏试玩");
-      }
-      return;
-    }
-  }
-  usingCamera = cam;
-  playing = true;
-  start = now();
-  lastFrame = -1;
-  phase = points = combo = best = held = pose = span = tilt = 0;
-  lock = 0;
-  success = false;
-  previous = "";
-  pending = false;
-  challenge(start);
-  document.body.classList.add("play");
-  el("keys").hidden = false;
-  beep(520);
-}
-const live = document.createElement("canvas");
-live.width = 320;
-live.height = 164;
-live.id = "live";
-document.body.append(live);
-const ctx = live.getContext("2d")!;
-function trace(hands: Point[][]) {
-  ctx.clearRect(0, 0, 320, 164);
-  for (const [i, p] of hands.entries()) {
-    const scale =
-      56 /
-      Math.max(0.01, ...p.map((k) => Math.hypot(k.x - p[9].x, k.y - p[9].y)));
-    const coords = p.map(
-      (k) =>
-        [
-          160 +
-            (hands.length > 1 ? (i ? 76 : -76) : 0) +
-            (p[9].x - k.x) * scale,
-          79 + (k.y - p[9].y) * scale,
-        ] as const,
-    );
-    ctx.strokeStyle = "#253854";
-    ctx.lineWidth = 4;
-    ctx.lineJoin = "round";
-    for (const path of [
-      [0, 1, 2, 3, 4],
-      [0, 5, 6, 7, 8],
-      [5, 9, 10, 11, 12],
-      [9, 13, 14, 15, 16],
-      [13, 17, 18, 19, 20],
-      [17, 0],
-    ]) {
-      ctx.beginPath();
-      for (const j of path) ctx.lineTo(...coords[j]);
-      ctx.stroke();
-    }
-    for (const xy of coords) {
-      ctx.fillStyle = "#00bba9";
-      ctx.beginPath();
-      ctx.arc(...xy, 4, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  if (!hands.length) {
-    ctx.fillStyle = "#253854";
-    ctx.font = "bold 27px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("请抬手", 160, 94);
-  }
-}
+let audio: AudioContext | undefined;
 const dist = (a: Point, b: Point) =>
   Math.hypot((a.x - b.x) * video.videoWidth, (a.y - b.y) * video.videoHeight);
 function classify(p: Point[]) {
@@ -244,208 +24,210 @@ function classify(p: Point[]) {
   if (!a && !b && !c && !d) return 0;
   return -1;
 }
-function track(t: number) {
-  if (!tracker || video.currentTime === lastFrame || video.readyState < 2)
-    return;
-  lastFrame = video.currentTime;
-  const hands = tracker
-    .detectForVideo(video, t)
-    .landmarks.sort((a, b) => b[0].x - a[0].x);
-  trace(hands);
-  if (hands.length) tilt = (0.5 - hands[0][9].x) * 2;
-  if (phase === 4) {
-    if (
-      hands.length === 2 &&
-      hands.every((p) => dist(p[4], p[8]) < dist(p[5], p[17]) * 0.52)
-    ) {
-      const width = Math.abs(hands[0][8].x - hands[1][8].x);
-      if (!span) span = width;
-      power = Math.min(1, Math.max(0, (width - span) / 0.24));
-      if (power >= 1 && !success) result(true, "POP!");
-    } else {
-      span = 0;
-      if (!held) power = 0;
-    }
-    return;
+let model: HandLandmarker | undefined,
+  session = 0,
+  active = false,
+  points = 0,
+  combo = 0,
+  target = 2,
+  pose = -1,
+  round = 0,
+  start = 0,
+  last = -1,
+  stable = 0,
+  hit = -Infinity,
+  count = 3;
+let noise: AudioBuffer | undefined;
+function pop(i: number) {
+  if (!audio || !sound) return;
+  const a = audio,
+    t = a.currentTime + i * 0.076;
+  if (!noise) {
+    noise = a.createBuffer(1, Math.floor(a.sampleRate * 0.14), a.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let n = 0; n < data.length; n++) data[n] = Math.random() * 2 - 1;
   }
-  const moves = hands.map(classify);
-  const count = phase === 2 ? 2 : 1;
-  const key = moves.slice(0, count).join();
-  if (moves.length < count || moves.slice(0, count).includes(-1)) {
-    stable = "";
-    previous = "";
-    return;
-  }
-  if (t < lock) return;
-  pose = moves[0];
-  secondPose = moves[1] ?? 0;
-  if (stable !== key) {
-    stable = key;
-    since = t;
-    return;
-  }
-  if (t < lock || key === previous || t - since < 170) return;
-  previous = key;
-  if (phase === 2) {
-    const ok = targets.every((n, i) => correct(n) === moves[i]);
-    result(ok, ok ? "SYNC!" : "再试一次");
-  } else answer(moves[0]);
+  const output = (
+    node: AudioScheduledSourceNode,
+    when: number,
+    vol: number,
+    length: number,
+  ) => {
+    const gain = a.createGain();
+    gain.gain.setValueAtTime(vol, when);
+    gain.gain.exponentialRampToValueAtTime(0.0001, when + length);
+    node.connect(gain).connect(a.destination);
+    node.start(when);
+    node.stop(when + length);
+  };
+  const crack = a.createBufferSource();
+  crack.buffer = noise;
+  crack.playbackRate.value = 0.9 + i * 0.1;
+  output(crack, t + 0.094, 0.23, 0.075);
+  const bass = a.createOscillator();
+  bass.frequency.setValueAtTime(370 + 90 * i, t + 0.09);
+  bass.frequency.exponentialRampToValueAtTime(52, t + 0.21);
+  output(bass, t + 0.09, 0.32, 0.21);
+  const snap = a.createOscillator();
+  snap.frequency.setValueAtTime(650 + 110 * i + (combo % 5) * 36, t + 0.13);
+  snap.frequency.exponentialRampToValueAtTime(1180 + i * 135, t + 0.19);
+  output(snap, t + 0.13, 0.08, 0.14);
 }
-const buttons = Array.from(
-  document.querySelectorAll<HTMLButtonElement>("[data-n]"),
-);
-buttons.forEach((b, i) => (b.onclick = () => answer(i)));
-el("cam").onclick = () => begin(true);
-el("touch").onclick = () => begin(false);
-el("reset").onclick = home;
-el("full").onclick = () =>
-  document.fullscreenElement
-    ? document.exitFullscreen()
-    : document.documentElement.requestFullscreen?.();
+function finish(msg = "照着气球比手势，一次爆一串") {
+  session++;
+  active = false;
+  (video.srcObject as MediaStream | null)?.getTracks().forEach((s) => s.stop());
+  video.srcObject = null;
+  document.body.classList.remove("play");
+  el("reset").hidden = true;
+  el("notice").hidden = el("cam").hidden = false;
+  text("feedback", "");
+  text("hint", msg);
+  text("mode", "ROCK • PAPER • SCISSORS");
+  el("title").innerHTML = "SQUISH <em>POP</em>";
+}
+async function begin() {
+  const id = ++session;
+  el("cam").hidden = true;
+  el("reset").hidden = false;
+  text("hint", "正在准备手势识别…");
+  try {
+    if (window.AudioContext) {
+      audio ??= new AudioContext();
+      void audio.resume();
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user", width: 640, height: 480 },
+      audio: false,
+    });
+    if (id !== session) {
+      stream.getTracks().forEach((s) => s.stop());
+      return;
+    }
+    stream.getVideoTracks()[0].onended = () => {
+      if (session === id) finish("设备已断开，请重新连接");
+    };
+    video.srcObject = stream;
+    await video.play();
+    const base = new URL("./mediapipe/", location.href).href;
+    model ??= await HandLandmarker.createFromOptions(
+      await FilesetResolver.forVisionTasks(base + "wasm"),
+      {
+        baseOptions: { modelAssetPath: base + "hand_landmarker.task" },
+        runningMode: "VIDEO",
+        numHands: 2,
+      },
+    );
+    if (id !== session) return;
+    active = true;
+    points = combo = stable = start = 0;
+    round = performance.now();
+    hit = -Infinity;
+    pose = last = -1;
+    target = 2;
+    count = 3;
+    document.body.classList.add("play");
+    el("notice").hidden = true;
+  } catch {
+    if (id === session) finish("手势识别未就绪，请检查设备及浏览器权限后重试");
+  }
+}
+function track(t: number) {
+  if (!model || video.readyState < 2 || last === video.currentTime) return;
+  last = video.currentTime;
+  const moves:number[] = model.detectForVideo(video, t).landmarks.map(classify);
+  pose = moves.includes(target) ? target : (moves.find((n) => n >= 0) ?? -1);
+  if (pose !== target) {
+    stable = 0;
+    return;
+  }
+  if (!stable) stable = t;
+  if (t - stable < 115) return;
+  start ||= t;
+  hit = t;
+  combo++;
+  const bonus = count * 100;
+  points += bonus;
+  for (let i = 0; i < count; i++) pop(i);
+  text("feedback", "+" + bonus);
+  el("feedback").animate(
+    [
+      { opacity: 0, scale: ".45" },
+      { opacity: 1, scale: "1.22", offset: 0.24 },
+      { opacity: 1, scale: "1", offset: 0.62 },
+      { opacity: 0, translate: "0 -65px" },
+    ],
+    { duration: 850, fill: "forwards" },
+  );
+}
+el("cam").onclick = begin;
+el("reset").onclick = () => {
+  finish();
+  text("clock", "00:45");
+  text("score", "0 PTS");
+  text("cam", "开始挑战");
+  (el("bar").firstElementChild as HTMLElement).style.width = "100%";
+};
 el("sound").onclick = () => {
   sound = !sound;
   text("sound", sound ? "音效开" : "已静音");
 };
-el("pull").onpointerdown = (e) => {
-  held = now();
-  el("pull").setPointerCapture(e.pointerId);
-};
-function release() {
-  if (playing && phase === 4 && !success && held && power > 0.65)
-    result(true, "POP!");
-  held = 0;
-}
-el("pull").onpointerup = release;
-el("pull").onpointercancel = () => (held = 0);
-onkeydown = (e) => {
-  if (e.repeat) return;
-  if (e.key === "Escape") home();
-  if (!playing) return;
-  if (["1", "2", "3"].includes(e.key)) answer(+e.key - 1);
-  if (e.code === "Space" && phase === 4) {
-    e.preventDefault();
-    held = now();
-  }
-};
-onkeyup = (e) => {
-  if (e.code === "Space") release();
-};
+el("full").onclick = () =>
+  document.fullscreenElement
+    ? document.exitFullscreen()
+    : document.documentElement.requestFullscreen?.();
+addEventListener("pagehide", () => finish());
 function tick() {
-  const t = now();
-  live.hidden = !playing || !usingCamera;
-  const age = t - hitTime,
-    elapsed = (t - start) / 1000;
-  if (playing && (elapsed >= 45 || (success && age > 850))) {
-    stop();
-    power = 0;
-    text("clock", "00:00");
-    text("title", points + " PTS");
-    text("mode", "ROUND COMPLETE");
-    text(
-      "hint",
-      "最高连击 " +
-        best +
-        " 次 · " +
-        (success ? "终极爆破成功！" : "再来一局？"),
-    );
-  }
-  if (playing) {
-    const step =
-      elapsed < 10
-        ? 0
-        : elapsed < 20
-          ? 1
-          : elapsed < 32
-            ? 2
-            : elapsed < 38
-              ? 3
-              : 4;
-    if (pending && t >= lock) {
-      pending = false;
-      challenge(t);
+  const t = performance.now();
+  if (active) {
+    const remaining = start ? Math.max(0, 45 - (t - start) / 1000) : 45;
+    if (t - hit >= 900 && Number.isFinite(hit)) {
+      target = (target + 1 + Math.floor(Math.random() * 2)) % 3;
+      round = t;
+      hit = -Infinity;
+      stable = 0;
+      pose = -1;
+      count = remaining < 10 || combo % 4 === 3 ? 5 : 3;
     }
-    if (step !== phase && t >= lock) {
-      phase = step;
-      challenge(t);
-      previous = "";
-      beep(720);
-    }
-    if (usingCamera && !success)
+    if (remaining > 0 && !Number.isFinite(hit))
       try {
         track(t);
       } catch {
-        home();
-        text("hint", "手势识别中断，请重试或用触屏试玩");
+        finish("识别中断，请重新开始");
         requestAnimationFrame(tick);
         return;
       }
-    if (!pending && t > deadline && phase !== 4) result(false, "超时");
-    if (held && !success) power = Math.min(1, (t - held) / 950);
-    else if (!usingCamera && !success) power = 0;
-    const dual = phase === 2,
-      boss = phase === 4;
-    el("pull").hidden = !boss;
-    el("keys").hidden = boss;
-    text("clock", "00:" + String(Math.ceil(45 - elapsed)).padStart(2, "0"));
+    text("clock", "00:" + String(Math.ceil(remaining)).padStart(2, "0"));
     text("score", points + " PTS");
-    text(
-      "mode",
-      ["WARM UP", "HAND RUSH", "DUAL SYNC", "FINAL RUSH", "POWER PULL"][phase] +
-        "  /  " +
-        combo +
-        "× COMBO",
-    );
+    text("mode", (count === 5 ? "FEVER  •  " : "") + combo + "× COMBO");
     text(
       "title",
-      dual
-        ? "左 " + names[targets[0]] + "   ·   右 " + names[targets[1]]
-        : boss
-          ? "双手拉开！"
-          : names[targets[0]],
+      Number.isFinite(hit)
+        ? count === 5
+          ? "MEGA POP!"
+          : "POP!"
+        : "比出「" + names[target] + "」",
     );
     text(
       "hint",
-      boss
-        ? power > 0.65
-          ? "松开爆破！"
-          : "双手捏合后向外拉，或按住下方按钮"
-        : dual
-          ? usingCamera
-            ? "双手同时克制左右目标"
-            : "依次出招 · 现在克制" + (side ? "右" : "左") + "边"
-          : phase === 0
-            ? "出「" + names[correct(targets[0])] + "」赢它！"
-            : usingCamera
-              ? "在镜头前出招"
-              : "选择克制捏捏的手势",
-    );
-    text("feedback", t < lock ? message : dual || boss ? "" : "VS");
-    buttons.forEach((b, i) =>
-      b.classList.toggle("lit", phase === 0 && i === correct(targets[0])),
+      !start
+        ? "第一串爆破后开始计时 · 任意一只手都可以"
+        : Number.isFinite(hit)
+          ? count + " 连爆！"
+          : pose < 0
+            ? "抬手模仿气球的形状"
+            : "换成「" + names[target] + "」即可爆破",
     );
     (el("bar").firstElementChild as HTMLElement).style.width =
-      100 *
-        (boss
-          ? power
-          : Math.min(1, (deadline - t) / [3600, 2000, 4400, 2400][phase])) +
-      "%";
+      (remaining / 45) * 100 + "%";
+    if (!remaining && !Number.isFinite(hit)) {
+      finish("共爆破 " + points / 100 + " 个气球 · " + combo + " 次连击");
+      text("title", points + " PTS");
+      text("mode", "ROUND COMPLETE");
+      text("cam", "再来一局");
+    }
   }
-  draw(t, {
-    playing,
-    index: round % 3,
-    dual: playing && phase === 2,
-    other: targets[1],
-    side,
-    secondPose,
-    boss: playing && phase === 4,
-    target: targets[0],
-    pose,
-    age: t - hitTime,
-    win,
-    miss: !win && t - hitTime < 420,
-    power,
-    tilt,
-  });
+  draw(t, active, target, t - hit, pose, count, round);
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);

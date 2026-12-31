@@ -4,11 +4,11 @@ const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
 const scene = new T.Scene(),
   camera = new T.OrthographicCamera(-6, 6, 4, -4, 0.1, 60);
 camera.position.z = 20;
-const light = new T.DirectionalLight(0xfff4e6, 2.05);
+const light = new T.DirectionalLight(0xfff7f0, 1.55);
 light.position.set(-4, 7, 4);
 const rim = new T.DirectionalLight(0xfff1e1, 3);
 rim.position.set(3, 5, -3);
-scene.add(new T.HemisphereLight(0xfffaff, 0xffc6bb, 1.64), light, rim);
+scene.add(new T.HemisphereLight(0xfffaff, 0xfff1f4, 2.35), light, rim);
 function group(p: T.Object3D, x = 0, y = 0, z = 0) {
   const g = new T.Group();
   g.position.set(x, y, z);
@@ -119,220 +119,194 @@ function hand(parent: T.Group, c: string, pose: number, robot = false) {
   else ball(h, c, -0.16, -0.07, 0.43, 0.155, 0.365, 0.166, 1.33);
   return h;
 }
-const colors = ["#ffb748", "#ff7972", "#52cec9"];
-function toy(c: string, i: number) {
-  const root = group(scene),
-    body = group(root);
-  const skin = ball(body, c, 0, 0, 0, 1, 1.04, 0.96);
-  const def = skin.geometry.clone();
-  skin.geometry = def;
-  for (const s of [-1, 1]) {
-    ball(body, c, s * 0.38, -0.95, 0, 0.23, 0.19, 0.28, s * 0.22);
-    if (i !== 1) {
-      ball(
-        body,
-        c,
-        s * 0.57,
-        0.81,
-        -0.06,
-        0.24,
-        i === 2 ? 0.34 : 0.25,
-        0.2,
-        -s * 0.36,
+const colors = ["#ffde98", "#9fe4eb", "#ffb5c8", "#c6b9f7", "#acf0cd"];
+function balloon(color: string, pose: number) {
+  const g = group(scene);
+  const skin = new T.MeshStandardMaterial({
+    color,
+    roughness: 0.43,
+    emissive: color,
+    emissiveIntensity: 0.12,
+  });
+  function puff(
+    x: number,
+    y: number,
+    z: number,
+    a: number,
+    b: number,
+    d: number,
+    r = 0,
+  ) {
+    const m = ball(g, color, x, y, z, a, b, d, r);
+    m.material = skin;
+    return m;
+  }
+  puff(0, -0.23, 0, 0.84, 0.82, 0.66);
+  if (pose === 0) {
+    for (let j = 0; j < 4; j++)
+      puff(
+        (j - 1.5) * 0.37,
+        0.31 - Math.abs(1.5 - j) * 0.06,
+        0.28,
+        0.232,
+        0.37,
+        0.29,
       );
-      ball(body, ivory, s * 0.57, 0.81, 0.075, 0.154, 0.17, 0.09);
+    puff(-0.39, 0.04, 0.51, 0.44, 0.195, 0.2, 0.28);
+  } else {
+    for (let j = 0; j < 4; j++) {
+      const raised = pose === 1 || j < 2;
+      const x = pose === 1 ? (j - 1.5) * 0.38 : (j - 1) * 0.39;
+      if (raised)
+        puff(
+          x,
+          pose === 1 ? [0.65, 0.75, 0.68, 0.53][j] : 0.78,
+          0.01,
+          0.21,
+          pose === 1 ? 0.62 : 0.78,
+          0.23,
+          pose === 1 ? (1.5 - j) * 0.21 : (0.5 - j) * 0.68,
+        );
+      else puff(x - 0.07, 0.24, 0.345, 0.215, 0.29, 0.27, -0.23);
     }
+    if (pose === 1) puff(-0.78, 0.03, 0, 0.24, 0.5, 0.26, 0.86);
+    else puff(-0.18, 0.11, 0.52, 0.45, 0.18, 0.21, 0.28);
   }
-  if (i === 1) {
-    const hat = group(body, -0.25, 0.95, 0);
-    hat.rotation.z = 0.28;
-    ball(hat, ivory, 0, 0, 0, 0.67, 0.202, 0.55);
-    ball(hat, ivory, 0, 0.2, 0, 0.055, 0.098, 0.055);
-  }
-  const eyes = [-1, 1].map((s) =>
-    ball(body, ink, s * 0.245, 0.085, 0.935, 0.052, 0.058, 0.046),
+  const eyes = [-0.221, 0.221].map((x) =>
+    ball(g, ink, x, -0.418, 0.62, 0.052, 0.054, 0.04),
   );
-  const mouth = ball(body, ink, 0, 0.007, 0.957, 0.097, 0.022, 0.021);
-  ball(body, c, -0.76, -0.23, 0.56, 0.17, 0.32, 0.166, 0.75);
-  ball(body, c, 0.92, -0.05, 0.11, 0.44, 0.19, 0.235, 0.55);
-  const arm = group(body, 1.36, 0.32, 0.54);
-  const hands = [0, 1, 2].map((n) => hand(arm, c, n));
-  arm.scale.setScalar(0.81);
-  return { root, body, eyes, mouth, hands, arm, def };
+  ball(g, ink, 0, -0.46, 0.64, 0.09, 0.021, 0.02);
+  const tie = new T.Mesh(new T.ConeGeometry(0.125, 0.19, 16), skin);
+  tie.position.y = -1.09;
+  g.add(tie);
+  const ribbon = new T.CatmullRomCurve3([
+    new T.Vector3(0, -1.14, 0),
+    new T.Vector3(0.085, -1.32, 0),
+    new T.Vector3(-0.055, -1.55, 0),
+    new T.Vector3(0.02, -1.72, 0),
+  ]);
+  g.add(new T.Mesh(new T.TubeGeometry(ribbon, 20, 0.018, 6, false), skin));
+  return { g, eyes };
 }
-const toys = colors.map(toy),
-  bot = group(scene),
-  gloves = [0, 1, 2].map((n) => hand(bot, ivory, n, true));
-const second = group(scene),
-  secondGloves = [0, 1, 2].map((n) => hand(second, ivory, n, true));
-const particles = Array.from({ length: 48 }, (_, i) =>
-  ball(scene, [...colors, ivory][i % 4], 0, 0, 0, 0.045, 0.09, 0.044),
+const toys = Array.from({ length: 5 }, (_, i) =>
+  [0, 1, 2].map((n) => balloon(colors[i], n)),
 );
-const shadows = toys.map(() => {
-  const e = document.createElement("div");
-  e.style.cssText =
-    "position:absolute;top:78%;height:5%;background:radial-gradient(ellipse,#83413855,transparent 69%);transform:translate(-50%,-50%)";
-  canvas.before(e);
-  return e;
+const bot = group(scene),
+  poses = [0, 1, 2].map((n) => hand(bot, ivory, n, true));
+const bursts = toys.map((_, i) => {
+  const wave = new T.Mesh(
+    new T.RingGeometry(0.96, 1, 64),
+    new T.MeshBasicMaterial({ color: 0xfffdf2, transparent: true }),
+  );
+  scene.add(wave);
+  const bits = Array.from({ length: 36 }, (_, j) =>
+    ball(
+      scene,
+      [...colors, ivory, orange][(i + j) % 7],
+      0,
+      0,
+      0,
+      0.045,
+      0.115,
+      0.034,
+    ),
+  );
+  return { wave, bits };
 });
-export type Frame = {
-  playing: boolean;
-  index: number;
-  target: number;
-  pose: number;
-  age: number;
-  win: boolean;
-  miss: boolean;
-  power: number;
-  tilt: number;
-  dual: boolean;
-  other: number;
-  secondPose: number;
-  boss: boolean;
-  side: number;
-};
-export function draw(t: number, v: Frame) {
+export function draw(
+  t: number,
+  active: boolean,
+  target: number,
+  age: number,
+  pose: number,
+  count: number,
+  round: number,
+) {
   const w = innerWidth,
     h = innerHeight,
-    ratio = w / h;
+    height = (12 * h) / w;
   if (
+    canvas.clientWidth !== w ||
+    canvas.clientHeight !== h ||
     canvas.width !== Math.floor(w * renderer.getPixelRatio()) ||
     canvas.height !== Math.floor(h * renderer.getPixelRatio())
   ) {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
     renderer.setSize(w, h, false);
   }
-  const width = 12,
-    height = width / ratio;
-  Object.assign(camera, {
-    left: -6,
-    right: 6,
-    top: height / 2,
-    bottom: -height / 2,
-  });
+  const phone = w < h,
+    hit = age >= 0 && age < 800;
+  camera.top = height / 2;
+  camera.bottom = -height / 2;
   camera.updateProjectionMatrix();
-  const hit = v.win ? Math.max(0, 1 - v.age / 500) : 0,
-    press = Math.sin(hit * Math.PI);
-  const scale = Math.min(1.53, height * 0.19),
-    home = Math.min(1.03, height * 0.154);
-  toys.forEach(({ root, body, hands, arm, eyes, mouth, def }, i) => {
-    const right = i === (v.index + 1) % 3;
-    root.visible = !v.playing || i === v.index || (v.dual && right);
-    const shadow = shadows[i];
-    shadow.hidden = !root.visible;
-    if (!root.visible) return;
-    const size = v.dual
-      ? scale * 0.84
-      : v.boss
-        ? scale * 1.16
-        : v.playing
-          ? scale
-          : home;
-    const portrait = ratio < 0.8,
-      solo = portrait && v.playing && !v.boss && !v.dual;
-    const x = solo
-      ? -1.36
-      : v.boss
-        ? -0.42
-        : v.dual
-          ? right
-            ? 2.48
-            : -3.49
-          : v.playing
-            ? -2.94
-            : (i - 1) * 3.84 - 0.39;
-    const y = solo ? 0.075 : v.playing ? -0.022 : -0.065;
-    root.position.set(
-      x,
-      height * y + Math.sin(t * 0.003 + i * 2) * size * 0.075,
-      0,
-    );
-    shadow.style.left = 50 + (x / 12) * 100 + "%";
-    shadow.style.width = size * 19 + "%";
-    shadow.style.top =
-      50 - y * 100 + (size * (solo ? 160 : 111)) / height + "%";
-    root.scale.setScalar(size * (solo ? 1.48 : 1));
-    arm.visible = !v.boss;
-    const s = press * 0.32 - v.power * 0.63;
-    if (v.boss && hit > 0)
-      root.scale.multiplyScalar(Math.max(0, (hit - 0.45) * 1.82));
-    body.scale.set(1 - s, 1 + s * 0.55, 1 + s * 0.28);
-    body.rotation.z =
-      Math.sin(t * 0.002 + i) * 0.046 +
-      press * 0.22 +
-      (v.miss ? 0.13 * Math.sin(v.age * 0.054) : 0);
-    const pos = def.attributes.position,
-      orig = geometry.attributes.position;
-    for (let k = 0; k < pos.count; k++) {
-      const d = Math.exp(
-        -5 * ((orig.getY(k) + 0.08) ** 2 + (orig.getZ(k) - 0.42) ** 2),
+  camera.position.x =
+    hit && age > 130
+      ? 0.06 * Math.sin(age * 0.16) * Math.exp(-(age - 130) / 115)
+      : 0;
+  const size = Math.min(1.75, height * 0.145);
+  toys.forEach((variants, i) => {
+    const visible = i < (active ? count : 3),
+      p = active ? target : [0, 2, 1][i];
+    const elapsed = age - i * 76,
+      burst = active && Number.isFinite(age) && elapsed >= 155;
+    const main = i === 0;
+    const scale = active
+      ? main
+        ? size * (phone ? 1.52 : 1.18)
+        : size * 0.59
+      : Math.min(1.55, height * 0.138);
+    const x = active ? [0, -3.37, 3.37, -4.78, 4.78][i] : (i - 1) * 3.56;
+    const y =
+      height * (active ? (main ? -0.033 : i < 3 ? 0.018 : -0.115) : -0.047) +
+      Math.sin(t * 0.0026 + i * 4) * 0.11;
+    variants.forEach(({ g, eyes }, j) => {
+      g.visible = visible && j === p && !burst;
+      if (!g.visible) return;
+      g.position.set(x, y, main ? 0 : -1);
+      const squeeze =
+        active && elapsed > 0
+          ? Math.sin(Math.min(1, elapsed / 175) * Math.PI)
+          : 0;
+      const enter = active && !hit ? Math.min(1, (t - round) / 220) : 1;
+      g.scale.setScalar(
+        scale * (0.55 + 0.45 * enter + 0.14 * Math.sin(enter * Math.PI)),
       );
-      pos.setX(k, orig.getX(k) - Math.max(0, orig.getX(k)) * d * s);
+      g.scale.y *= 1 - 0.29 * squeeze;
+      g.scale.x *= 1 + 0.23 * squeeze;
+      g.rotation.z = 0.095 * Math.sin(t * 0.002 + i);
+      eyes.forEach(
+        (e) =>
+          (e.scale.y =
+            squeeze > 0.5 || (t + 800 * i) % 3500 < 120 ? 0.009 : 0.054),
+      );
+    });
+    const { wave, bits } = bursts[i];
+    const u = (elapsed - 155) / 530;
+    wave.visible = visible && burst && u < 1;
+    if (wave.visible) {
+      wave.position.set(x, y, 2);
+      wave.scale.setScalar(scale * (0.35 + u * 1.95));
+      wave.material.opacity = (1 - u) ** 2;
     }
-    pos.needsUpdate = true;
-    eyes.forEach(
-      (e) =>
-        (e.scale.y =
-          press > 0.65 || (t + i * 900) % 3800 < 100 ? 0.009 : 0.058),
-    );
-    mouth.scale.y = v.miss ? 0.077 : 0.022;
-    hands.forEach(
-      (o, j) =>
-        (o.visible =
-          j ===
-          (v.dual && right ? v.other : v.playing ? v.target : [0, 2, 1][i])),
-    );
-    arm.rotation.z = Math.sin(t * 0.005 + i) * 0.12;
+    bits.forEach((b, k) => {
+      b.visible = wave.visible;
+      if (!b.visible) return;
+      const a = k * 2.4 + i,
+        r = (1 - (1 - u) ** 3) * scale * (0.72 + (k % 9) * 0.23);
+      b.position.set(x + Math.cos(a) * r, y + Math.sin(a) * r - u * u * 1.6, 3);
+      b.rotation.set(k + u * 9, a, u * 12 + k);
+      b.scale.set(0.062, 0.135, 0.04).multiplyScalar((1 - u * u) * scale);
+    });
   });
-  bot.visible = v.playing;
-  second.visible = v.playing && (v.dual || v.boss);
-  secondGloves.forEach(
-    (o, i) => (o.visible = i === (v.boss ? 0 : v.secondPose)),
-  );
-  gloves.forEach((o, i) => (o.visible = i === (v.boss ? 0 : v.pose)));
-  bot.rotation.z = 0.64 + v.tilt * 0.25;
-  bot.rotation.y = -0.2;
-  bot.scale.setScalar(scale * 1.07);
+  bot.visible = active && pose >= 0;
+  poses.forEach((o, i) => (o.visible = i === pose));
+  bot.rotation.z = 0.8;
+  const reach = hit ? Math.max(0, 1 - Math.abs(age - 135) / 180) : 0;
   bot.position.set(
-    2.9 - press * 4.35,
-    Math.sin(t * 0.004) * 0.1 - 0.055 * height + press * 0.35,
-    2.7,
+    (phone ? 3.5 : 4.3) - reach * 2.75,
+    -height * (phone ? 0.22 : 0.19) + reach * height * 0.14,
+    4,
   );
-  if (ratio < 0.8 && !v.dual && !v.boss) {
-    bot.position.set(1.7 - press * 1.8, -height * 0.155 + press * 4, 3);
-    bot.scale.setScalar(1.92);
-    bot.rotation.z = 0.99;
-  }
-  if (v.dual || v.boss) {
-    const spread = v.boss ? 1.72 + v.power * 1.25 : 2.98;
-    const k = v.boss ? 0.83 : 0.55;
-    bot.scale.setScalar(k);
-    second.scale.set(-k, k, k);
-    second.rotation.z = -0.76;
-    bot.position.set(
-      v.boss ? spread : -spread + 1.4,
-      v.boss ? -0.55 : -scale * 0.81,
-      3,
-    );
-    second.position.set(v.boss ? -spread : spread + 1.4, bot.position.y, 3);
-    if (v.dual) {
-      bot.rotation.z = 0.74;
-      second.rotation.z = 0.74;
-      second.scale.x = k;
-    }
-  }
-  particles.forEach((p, i) => {
-    p.visible = hit > 0 && hit < 0.87;
-    if (p.visible) {
-      const r = (1 - hit) * (1 + (i % 8) * 0.57),
-        a = i * 2.4;
-      p.position.set(
-        (v.boss ? 0 : v.dual && i % 2 ? 3 : -1.6) + Math.cos(a) * r,
-        Math.sin(a) * r - (1 - hit) ** 2,
-        4,
-      );
-      p.rotation.z = a + t * 0.01;
-    }
-  });
+  bot.scale.setScalar(Math.min(1.3, height * 0.148));
   renderer.render(scene, camera);
 }

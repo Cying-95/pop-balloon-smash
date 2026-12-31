@@ -118,9 +118,7 @@ button:active {
   transform: translateY(4px);
   box-shadow: none;
 }
-#cam,
-#pull,
-#keys button.lit {
+#cam {
   background: #213558;
   color: white;
   box-shadow: 0 5px 0 #11203b;
@@ -198,22 +196,45 @@ kbd {
     font-size: 10px;
   }
 }
-#live {
-  inset: auto auto 3% 2%;
-  width: min(16vw, 155px);
-  height: auto;
-  background: #fffaf1bd;
-  border-radius: 20px;
+#notice {
+  font-size: 12px;
+  margin-top: 12px;
+  color: #35445f;
 }
-@media (max-aspect-ratio: 4/5) {
-  .play #feedback {
-    top: 55%;
-    left: 30%;
+#cam {
+  min-width: 10em;
+}
+footer {
+  bottom: 2.8%;
+}
+.play footer {
+  bottom: 7%;
+}
+.play #feedback {
+  top: 46%;
+  font-size: min(9vw, 12vh);
+  white-space: nowrap;
+}
+@media (max-width: 670px) {
+  footer {
+    bottom: 10%;
   }
-  #live {
-    width: 28vw;
+  .play footer {
+    bottom: 13%;
   }
-  #tools button {
-    font-size: 11px;
+  #tools {
+    bottom: 2%;
+  }
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  footer {
+    bottom: 1%;
+  }
+  #notice {
+    margin-top: 7px;
+    font-size: 10px;
+  }
+  #hint {
+    margin-bottom: 6px;
   }
 }
