@@ -119,7 +119,7 @@ function hand(parent: T.Group, c: string, pose: number, robot = false) {
   else ball(h, c, -0.16, -0.07, 0.43, 0.155, 0.365, 0.166, 1.33);
   return h;
 }
-const colors = ["#ffde98", "#9fe4eb", "#ffb5c8", "#c6b9f7", "#acf0cd"];
+import { pastels as colors } from "./flow";
 const digit = new T.CapsuleGeometry(1, 1, 8, 24);
 function balloon(color: string, pose: number) {
   const g = group(scene);
@@ -214,7 +214,7 @@ function balloon(color: string, pose: number) {
     new T.Vector3(0.02, -1.72, 0),
   ]);
   g.add(new T.Mesh(new T.TubeGeometry(ribbon, 20, 0.018, 6, false), skin));
-  return { g, eyes };
+  return { g, eyes, skin };
 }
 import { field, hands } from "./flow";
 const slots = field.length;
@@ -280,9 +280,12 @@ export function draw(t: number, active: boolean, age: number) {
       : -height * 0.047 + Math.sin(t * 0.0026 + i * 4) * scale * 0.115;
     const main = i % 2 === 0;
     const round = b.born;
-    variants.forEach(({ g, eyes }, j) => {
+    variants.forEach(({ g, eyes, skin }, j) => {
       g.visible = visible && j === p && !burst;
       if (!g.visible) return;
+      const tint = active ? b.color : colors[[0, 4, 2][j]];
+      skin.color.set(tint);
+      skin.emissive.copy(skin.color);
       g.position.set(x, y, main ? 0 : -1);
       const squeeze =
         active && elapsed > 0

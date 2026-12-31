@@ -1,3 +1,5 @@
+import { cocoa } from "./flow";
+import { splat, paintMess, clearMess } from "./mess";
 import { targetFor } from "./flow";
 let sound = true;
 import "./showdown.css";
@@ -54,6 +56,7 @@ function paint(t: number) {
   }
   ctx.clearRect(0, 0, innerWidth, innerHeight);
   if (!active) return;
+  paintMess(ctx, t);
   ctx.lineCap = "round";
   for (const h of hands) {
     h.trail = h.trail.filter((v) => t - v.t < 195);
@@ -167,6 +170,7 @@ function pop(i: number) {
 }
 function finish(msg = "石头克剪刀 · 剪刀克布 · 布克石头") {
   session++;
+  clearMess();
   active = false;
   (video.srcObject as MediaStream | null)?.getTracks().forEach((s) => s.stop());
   video.srcObject = null;
@@ -280,6 +284,7 @@ function track(t: number) {
       if (combo % 5 === 0) feverUntil = t + 3400;
       freeze = t + (combo >= 3 ? 65 : 36);
       b.pop = t;
+      if (b.color === cocoa) splat(b, t + 65);
       pop(Math.min(5, n++));
       const bonus =
         (100 + 25 * Math.min(4, combo - 1)) * (t < feverUntil ? 2 : 1);

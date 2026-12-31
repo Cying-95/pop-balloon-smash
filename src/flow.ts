@@ -1,3 +1,5 @@
+export const cocoa = "#99532e";
+export const pastels = ["#ffde98", "#9fe4eb", "#ffb5c8", "#c6b9f7", "#acf0cd"];
 export const targetFor = [2, 0, 1] as readonly number[]; // rock, paper, scissors
 export type XY = { x: number; y: number };
 export type Cursor = XY & {
@@ -19,6 +21,7 @@ export const field = Array.from({ length: 22 }, () => ({
   vy: 0,
   r: 0,
   pose: 0,
+  color: pastels[0],
   born: 0,
   pop: Infinity,
   live: false,
@@ -55,6 +58,10 @@ function launch(t: number, seed = false) {
     y,
     r,
     pose,
+    color:
+      Math.random() < 0.105
+        ? cocoa
+        : pastels[Math.floor(Math.random() * pastels.length)],
     live: true,
     born: t,
     pop: Infinity,
