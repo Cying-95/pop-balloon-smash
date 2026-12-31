@@ -238,3 +238,15 @@ footer {
     margin-bottom: 6px;
   }
 }
+.play section {
+  top: 13%;
+}
+.play h1 {
+  font-size: min(5vw, 4.7vh);
+}
+.play #feedback {
+  font-size: min(7vw, 9vh);
+}
+.play footer {
+  bottom: 6%;
+}

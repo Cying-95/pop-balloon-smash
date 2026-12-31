@@ -1,6 +1,6 @@
-let sound=true;
+let sound = true;
 import "./showdown.css";
-import { draw } from "./arena";
+import { draw, slots } from "./arena";
 import {
   FilesetResolver,
   HandLandmarker,
@@ -29,14 +29,29 @@ let model: HandLandmarker | undefined,
   active = false,
   points = 0,
   combo = 0,
-  target = 2,
+  candidate = -1,
   pose = -1,
   round = 0,
   start = 0,
   last = -1,
   stable = 0,
   hit = -Infinity,
-  count = 3;
+  previous = -1;
+const layout = Array.from({ length: slots }, (_, i) => i % 3);
+const popped = Array<number>(slots).fill(Infinity);
+function deal(t: number) {
+  for (let i = slots - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [layout[i], layout[j]] = [layout[j], layout[i]];
+  }
+  popped.fill(Infinity);
+  round = t;
+  stable = 0;
+  candidate = -1;
+}
+function remainingShapes() {
+  return [...new Set(layout.filter((_, i) => popped[i] === Infinity))];
+}
 let noise: AudioBuffer | undefined;
 function pop(i: number) {
   if (!audio || !sound) return;
@@ -121,11 +136,10 @@ async function begin() {
     if (id !== session) return;
     active = true;
     points = combo = stable = start = 0;
-    round = performance.now();
+    deal(performance.now());
     hit = -Infinity;
     pose = last = -1;
-    target = 2;
-    count = 3;
+    previous = -1;
     document.body.classList.add("play");
     el("notice").hidden = true;
   } catch {
@@ -135,20 +149,38 @@ async function begin() {
 function track(t: number) {
   if (!model || video.readyState < 2 || last === video.currentTime) return;
   last = video.currentTime;
-  const moves:number[] = model.detectForVideo(video, t).landmarks.map(classify);
-  pose = moves.includes(target) ? target : (moves.find((n) => n >= 0) ?? -1);
-  if (pose !== target) {
+  const moves: number[] = model
+    .detectForVideo(video, t)
+    .landmarks.map(classify);
+  const choices = remainingShapes();
+  const pick = moves.find((m) => m !== previous && choices.includes(m));
+  pose = pick ?? moves.find((m) => m >= 0) ?? -1;
+  if (pick === undefined) {
     stable = 0;
+    candidate = -1;
     return;
   }
-  if (!stable) stable = t;
-  if (t - stable < 115) return;
+  if (candidate !== pick) {
+    candidate = pick;
+    stable = t;
+    return;
+  }
+  if (t - stable < 125 || t - round < 300) return;
   start ||= t;
   hit = t;
+  previous = pick;
   combo++;
+  let count = 0;
+  layout.forEach((m, i) => {
+    if (m !== pick || popped[i] !== Infinity) return;
+    popped[i] = t + count * 76;
+    pop(count++);
+  });
   const bonus = count * 100;
   points += bonus;
-  for (let i = 0; i < count; i++) pop(i);
+  el("feedback")
+    .getAnimations()
+    .forEach((a) => a.cancel());
   text("feedback", "+" + bonus);
   el("feedback").animate(
     [
@@ -181,15 +213,8 @@ function tick() {
   const t = performance.now();
   if (active) {
     const remaining = start ? Math.max(0, 45 - (t - start) / 1000) : 45;
-    if (t - hit >= 900 && Number.isFinite(hit)) {
-      target = (target + 1 + Math.floor(Math.random() * 2)) % 3;
-      round = t;
-      hit = -Infinity;
-      stable = 0;
-      pose = -1;
-      count = remaining < 10 || combo % 4 === 3 ? 5 : 3;
-    }
-    if (remaining > 0 && !Number.isFinite(hit))
+    if (remaining > 0 && !remainingShapes().length && t - hit >= 930) deal(t);
+    if (remaining > 0 && t - hit > 300)
       try {
         track(t);
       } catch {
@@ -199,35 +224,38 @@ function tick() {
       }
     text("clock", "00:" + String(Math.ceil(remaining)).padStart(2, "0"));
     text("score", points + " PTS");
-    text("mode", (count === 5 ? "FEVER  •  " : "") + combo + "× COMBO");
+    const available = remainingShapes();
+    text("mode", combo + "× COMBO  •  " + points / 100 + " POPS");
     text(
       "title",
-      Number.isFinite(hit)
-        ? count === 5
-          ? "MEGA POP!"
-          : "POP!"
-        : "比出「" + names[target] + "」",
+      !available.length
+        ? "ALL CLEAR!"
+        : !start
+          ? "任选手势"
+          : available.length === 3
+            ? "换个手势"
+            : available.map((n) => names[n]).join("  /  "),
     );
     text(
       "hint",
       !start
-        ? "第一串爆破后开始计时 · 任意一只手都可以"
-        : Number.isFinite(hit)
-          ? count + " 连爆！"
-          : pose < 0
-            ? "抬手模仿气球的形状"
-            : "换成「" + names[target] + "」即可爆破",
+        ? "比出相同手势，首串爆破后开始计时"
+        : !available.length
+          ? "全消！下一波来了"
+          : available.length === 3
+            ? "换一个手势开始新一波"
+            : "换手势引爆剩下的气球",
     );
     (el("bar").firstElementChild as HTMLElement).style.width =
       (remaining / 45) * 100 + "%";
-    if (!remaining && !Number.isFinite(hit)) {
+    if (!remaining && t - hit >= 930) {
       finish("共爆破 " + points / 100 + " 个气球 · " + combo + " 次连击");
       text("title", points + " PTS");
       text("mode", "ROUND COMPLETE");
       text("cam", "再来一局");
     }
   }
-  draw(t, active, target, t - hit, pose, count, round);
+  draw(t, active, layout, t - hit, pose, popped, round);
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);

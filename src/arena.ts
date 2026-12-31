@@ -188,8 +188,9 @@ function balloon(color: string, pose: number) {
   g.add(new T.Mesh(new T.TubeGeometry(ribbon, 20, 0.018, 6, false), skin));
   return { g, eyes };
 }
-const toys = Array.from({ length: 5 }, (_, i) =>
-  [0, 1, 2].map((n) => balloon(colors[i], n)),
+export const slots = 12;
+const toys = Array.from({ length: slots }, (_, i) =>
+  [0, 1, 2].map((n) => balloon(colors[i % colors.length], n)),
 );
 const bot = group(scene),
   poses = [0, 1, 2].map((n) => hand(bot, ivory, n, true));
@@ -199,7 +200,7 @@ const bursts = toys.map((_, i) => {
     new T.MeshBasicMaterial({ color: 0xfffdf2, transparent: true }),
   );
   scene.add(wave);
-  const bits = Array.from({ length: 36 }, (_, j) =>
+  const bits = Array.from({ length: 24 }, (_, j) =>
     ball(
       scene,
       [...colors, ivory, orange][(i + j) % 7],
@@ -216,10 +217,10 @@ const bursts = toys.map((_, i) => {
 export function draw(
   t: number,
   active: boolean,
-  target: number,
+  layout: number[],
   age: number,
   pose: number,
-  count: number,
+  popped: number[],
   round: number,
 ) {
   const w = innerWidth,
@@ -243,22 +244,29 @@ export function draw(
     hit && age > 130
       ? 0.06 * Math.sin(age * 0.16) * Math.exp(-(age - 130) / 115)
       : 0;
-  const size = Math.min(1.75, height * 0.145);
+  const columns = phone ? 3 : 6,
+    rows = slots / columns;
+  const cell = (height * 0.59) / rows;
   toys.forEach((variants, i) => {
-    const visible = i < (active ? count : 3),
-      p = active ? target : [0, 2, 1][i];
-    const elapsed = age - i * 76,
-      burst = active && Number.isFinite(age) && elapsed >= 155;
+    const visible = active || i < 3,
+      p = active ? layout[i] : [0, 2, 1][i];
+    const elapsed = active ? t - popped[i] : -Infinity;
+    const burst = elapsed >= 155;
     const main = i === 0;
     const scale = active
-      ? main
-        ? size * (phone ? 1.52 : 1.18)
-        : size * 0.59
+      ? Math.min(5.2 / columns, cell * 0.34) * (1 + 0.05 * Math.sin(i * 7))
       : Math.min(1.55, height * 0.138);
-    const x = active ? [0, -3.37, 3.37, -4.78, 4.78][i] : (i - 1) * 3.56;
+    const x = active
+      ? (((i % columns) + 0.5) / columns - 0.5) * 11.55 +
+        0.13 * Math.sin(t * 0.0015 + i * 5)
+      : (i - 1) * 3.56;
     const y =
-      height * (active ? (main ? -0.033 : i < 3 ? 0.018 : -0.115) : -0.047) +
-      Math.sin(t * 0.0026 + i * 4) * 0.11;
+      (active
+        ? height * 0.26 -
+          cell * (Math.floor(i / columns) + 0.5) +
+          (p === 0 ? 0.3 : 0) * scale
+        : -height * 0.047) +
+      Math.sin(t * 0.0026 + i * 4) * scale * 0.115;
     variants.forEach(({ g, eyes }, j) => {
       g.visible = visible && j === p && !burst;
       if (!g.visible) return;
@@ -267,7 +275,7 @@ export function draw(
         active && elapsed > 0
           ? Math.sin(Math.min(1, elapsed / 175) * Math.PI)
           : 0;
-      const enter = active && !hit ? Math.min(1, (t - round) / 220) : 1;
+      const enter = active ? Math.min(1, (t - round) / 260) : 1;
       g.scale.setScalar(
         scale * (0.55 + 0.45 * enter + 0.14 * Math.sin(enter * Math.PI)),
       );
@@ -303,10 +311,10 @@ export function draw(
   bot.rotation.z = 0.8;
   const reach = hit ? Math.max(0, 1 - Math.abs(age - 135) / 180) : 0;
   bot.position.set(
-    (phone ? 3.5 : 4.3) - reach * 2.75,
-    -height * (phone ? 0.22 : 0.19) + reach * height * 0.14,
+    4.85 - reach * 1.35,
+    -height * 0.395 + reach * height * 0.1,
     4,
   );
-  bot.scale.setScalar(Math.min(1.3, height * 0.148));
+  bot.scale.setScalar(Math.min(0.87, height * 0.086));
   renderer.render(scene, camera);
 }
