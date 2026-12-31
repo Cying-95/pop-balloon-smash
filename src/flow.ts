@@ -86,7 +86,7 @@ export function flow(t: number, slow: boolean, fever: boolean) {
   if (t >= next) {
     const n = Math.floor(rand(1, fever ? 6 : 4));
     for (let i = 0; i < n; i++) launch(t);
-    next = t + rand(410, 940) * (fever ? 0.61 : 1);
+    next = t + rand(365, 840) * (fever ? 0.61 : 1);
   }
   for (const b of field) {
     if (!b.live) continue;
@@ -97,7 +97,7 @@ export function flow(t: number, slow: boolean, fever: boolean) {
     b.vx = Math.max(-innerWidth * 0.23, Math.min(innerWidth * 0.23, b.vx));
     b.x +=
       (b.vx + Math.sin((t - b.born) * 0.002 + b.y * 0.002) * b.r * 0.43) * dt;
-    b.y += b.vy * dt;
+    b.y += b.vy * dt * (fever ? 1.24 : 1.06);
     if (b.x < b.r || b.x > innerWidth - b.r) {
       b.x = Math.max(b.r, Math.min(innerWidth - b.r, b.x));
       b.vx *= -1;

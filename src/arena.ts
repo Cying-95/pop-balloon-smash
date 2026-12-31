@@ -1,3 +1,4 @@
+import { burstMs, reduced } from "./impact";
 import * as T from "three";
 const canvas = document.querySelector("canvas")!;
 const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -245,7 +246,7 @@ const bursts = toys.map((_, i) => {
   );
   return { wave, bits };
 });
-export function draw(t: number, active: boolean, age: number) {
+export function draw(t: number, active: boolean, age: number, chain: number) {
   const w = innerWidth,
     h = innerHeight,
     height = (12 * h) / w;
@@ -258,13 +259,15 @@ export function draw(t: number, active: boolean, age: number) {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
     renderer.setSize(w, h, false);
   }
-  const hit = age >= 0 && age < 800;
+  const hit = age >= 0 && age < 205 && !reduced && active;
   camera.top = height / 2;
   camera.bottom = -height / 2;
   camera.updateProjectionMatrix();
   camera.position.x =
-    hit && age > 32
-      ? 0.06 * Math.sin(age * 0.16) * Math.exp(-(age - 32) / 115)
+    hit && age >= burstMs
+      ? Math.min(72 / w, chain % 5 === 0 ? 0.105 : 0.053) *
+        Math.cos((age - burstMs) * 0.132) *
+        Math.exp(-(age - burstMs) / 66)
       : 0;
   const unit = 12 / w;
   toys.forEach((variants, i) => {
@@ -272,7 +275,7 @@ export function draw(t: number, active: boolean, age: number) {
       visible = active ? b.live : i < 3;
     const p = active ? b.pose : [0, 2, 1][i];
     const elapsed = active ? t - b.pop : -Infinity,
-      burst = elapsed >= 75;
+      burst = elapsed >= burstMs;
     const scale = active ? b.r * unit : Math.min(1.55, height * 0.138);
     const x = active ? b.x * unit - 6 : (i - 1) * 3.56;
     const y = active
@@ -289,7 +292,7 @@ export function draw(t: number, active: boolean, age: number) {
       g.position.set(x, y, main ? 0 : -1);
       const squeeze =
         active && elapsed > 0
-          ? Math.sin(Math.min(1, elapsed / 94) * Math.PI)
+          ? Math.sin(Math.min(1, elapsed / (burstMs * 1.6)) * Math.PI)
           : 0;
       const enter = active ? Math.min(1, (t - round) / 260) : 1;
       g.scale.setScalar(
@@ -304,19 +307,23 @@ export function draw(t: number, active: boolean, age: number) {
       );
     });
     const { wave, bits } = bursts[i];
-    const u = (elapsed - 75) / 530;
+    const u = (elapsed - burstMs) / 485;
     wave.visible = visible && burst && u < 1;
     if (wave.visible) {
       wave.position.set(x, y, 2);
-      wave.scale.setScalar(scale * (0.35 + u * 1.95));
+      wave.scale.setScalar(scale * (0.49 + (1 - (1 - u) ** 4) * 2.08));
       wave.material.opacity = (1 - u) ** 2;
     }
     bits.forEach((b, k) => {
       b.visible = wave.visible;
       if (!b.visible) return;
       const a = k * 2.4 + i,
-        r = (1 - (1 - u) ** 3) * scale * (0.72 + (k % 9) * 0.23);
-      b.position.set(x + Math.cos(a) * r, y + Math.sin(a) * r - u * u * 1.6, 3);
+        r = (1 - (1 - u) ** 3) * scale * (1.05 + (k % 9) * 0.254);
+      b.position.set(
+        x + Math.cos(a) * r,
+        y + Math.sin(a) * r - u * u * scale * 2.4,
+        3,
+      );
       b.rotation.set(k + u * 9, a, u * 12 + k);
       b.scale.set(0.062, 0.135, 0.04).multiplyScalar((1 - u * u) * scale);
     });

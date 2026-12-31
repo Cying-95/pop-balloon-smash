@@ -1,3 +1,4 @@
+import { impact, burstMs, reduced } from "./impact";
 import { cocoa } from "./flow";
 import { splat, paintMess, clearMess } from "./mess";
 import { targetFor } from "./flow";
@@ -106,20 +107,13 @@ function paint(t: number) {
     ctx.save();
     ctx.translate(e.x, e.y);
     ctx.globalAlpha = Math.min(1, (1 - u) * 3);
-    if (u < 0.34) {
-      ctx.save();
-      ctx.rotate(e.angle);
-      ctx.lineWidth = (1 - u * 2.9) * 10;
-      ctx.strokeStyle = "white";
-      ctx.shadowBlur = 16;
-      ctx.shadowColor = "#ff9c38";
-      ctx.beginPath();
-      ctx.moveTo(-e.r * 1.6, 0);
-      ctx.lineTo(e.r * 1.6, 0);
-      ctx.stroke();
-      ctx.restore();
-    }
-    ctx.translate(0, -u * 74);
+    impact(ctx, t - e.time, e.r, e.angle, e.color, e.chain);
+    const spring = reduced
+      ? 1
+      : 1 - 0.65 * Math.exp(-u * 13) * Math.cos(u * 26);
+    ctx.translate(0, -e.r * (0.26 + 1.53 * (1 - (1 - u) ** 3)));
+    const scale = spring * (e.chain % 5 === 0 ? 1.32 : 1);
+    ctx.scale(scale, scale);
     ctx.textAlign = "center";
     ctx.font =
       "italic 1000 " + Math.max(22, Math.min(54, e.r * 0.79)) + "px Arial";
@@ -133,10 +127,24 @@ function paint(t: number) {
   while (effects.length && t - effects[0].time > 680) effects.shift();
 }
 let noise: AudioBuffer | undefined;
-function pop(i: number) {
+let limiter: DynamicsCompressorNode | undefined;
+function pop(i: number, dirty: boolean) {
   if (!audio || !sound) return;
   const a = audio,
-    t = a.currentTime + i * 0.028;
+    t = a.currentTime + i * 0.012;
+  if (!limiter) {
+    limiter = a.createDynamicsCompressor();
+    limiter.threshold.value = -12;
+    limiter.ratio.value = 6;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.115;
+    limiter.connect(a.destination);
+  }
+  const bus = limiter,
+    big = combo % 5 === 0,
+    pitch = 1 + Math.min(combo - 1, 9) * 0.059,
+    burst = t + burstMs / 1000;
+
   if (!noise) {
     noise = a.createBuffer(1, Math.floor(a.sampleRate * 0.14), a.sampleRate);
     const data = noise.getChannelData(0);
@@ -149,24 +157,37 @@ function pop(i: number) {
     length: number,
   ) => {
     const gain = a.createGain();
-    gain.gain.setValueAtTime(vol, when);
+    gain.gain.setValueAtTime(vol / Math.sqrt(1 + i), when);
     gain.gain.exponentialRampToValueAtTime(0.0001, when + length);
-    node.connect(gain).connect(a.destination);
+    node.connect(gain).connect(bus);
     node.start(when);
     node.stop(when + length);
   };
   const crack = a.createBufferSource();
   crack.buffer = noise;
-  crack.playbackRate.value = 0.9 + i * 0.1;
-  output(crack, t + 0.022, 0.23, 0.075);
-  const bass = a.createOscillator();
-  bass.frequency.setValueAtTime(370 + 90 * i, t + 0.016);
-  bass.frequency.exponentialRampToValueAtTime(52, t + 0.21);
-  output(bass, t + 0.016, 0.23, 0.21);
-  const snap = a.createOscillator();
-  snap.frequency.setValueAtTime(650 + 110 * i + (combo % 5) * 36, t + 0.055);
-  snap.frequency.exponentialRampToValueAtTime(1180 + i * 135, t + 0.19);
-  output(snap, t + 0.055, 0.08, 0.14);
+  crack.playbackRate.value = 1.35 + Math.random() * 0.3;
+  output(crack, t, 0.24, 0.043);
+  const thump = a.createBufferSource();
+  thump.buffer = noise;
+  thump.playbackRate.value = dirty ? 0.32 : 0.75;
+  output(thump, burst, 0.13, dirty ? 0.24 : 0.094);
+  function bend(
+    at: number,
+    from: number,
+    to: number,
+    volume: number,
+    duration: number,
+  ) {
+    const o = a.createOscillator();
+    o.frequency.setValueAtTime(from, at);
+    o.frequency.exponentialRampToValueAtTime(to, at + duration * 0.57);
+    output(o, at, volume, duration);
+  }
+  bend(burst, 255, big ? 43 : 65, big ? 0.48 : 0.34, big ? 0.33 : 0.205);
+  bend(burst, dirty ? 225 : 810 * pitch, dirty ? 82 : 205 * pitch, 0.23, 0.13);
+  if (dirty) bend(burst + 0.105, 160, 56, 0.28, 0.21);
+  else bend(burst + 0.038, 560 * pitch, 1050 * pitch, 0.093, 0.16);
+  if (big) bend(burst + 0.099, 420, 1850, 0.17, 0.26);
 }
 function finish(msg = "石头克剪刀 · 剪刀克布 · 布克石头") {
   session++;
@@ -189,7 +210,7 @@ async function begin() {
   text("hint", "正在准备手势识别…");
   try {
     if (window.AudioContext) {
-      audio ??= new AudioContext();
+      audio ??= new AudioContext({ latencyHint: "interactive" });
       void audio.resume();
     }
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -282,12 +303,25 @@ function track(t: number) {
       total++;
       best = Math.max(best, combo);
       if (combo % 5 === 0) feverUntil = t + 3400;
-      freeze = t + (combo >= 3 ? 65 : 36);
+      freeze = t + (combo % 5 === 0 ? 76 : 28);
       b.pop = t;
-      if (b.color === cocoa) splat(b, t + 65);
-      pop(Math.min(5, n++));
+      if (b.color === cocoa) splat(b, t + burstMs);
+      pop(Math.min(5, n++), b.color === cocoa);
+      if (!reduced) {
+        const badge = el(combo >= 2 ? "title" : "score");
+        badge.getAnimations().forEach((a) => a.cancel());
+        badge.animate(
+          [
+            { scale: ".91" },
+            { scale: combo % 5 === 0 ? "1.35" : "1.15", offset: 0.32 },
+            { scale: "1" },
+          ],
+          { duration: 255, easing: "ease-out" },
+        );
+      }
       const bonus =
-        (100 + 25 * Math.min(4, combo - 1)) * (t < feverUntil ? 2 : 1);
+        (100 + 25 * Math.min(4, combo - 1)) *
+        (t < feverUntil || t - start >= 37000 ? 2 : 1);
       points += bonus;
       effects.push({
         ...b,
@@ -366,7 +400,7 @@ function tick() {
       text("cam", "再来一局");
     }
   }
-  draw(t, active, t - hit);
+  draw(t, active, t - hit, combo);
   paint(t);
   requestAnimationFrame(tick);
 }
