@@ -1,3 +1,4 @@
+export const targetFor = [2, 0, 1] as readonly number[]; // rock, paper, scissors
 export type XY = { x: number; y: number };
 export type Cursor = XY & {
   pose: number;

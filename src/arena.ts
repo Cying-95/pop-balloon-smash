@@ -120,13 +120,14 @@ function hand(parent: T.Group, c: string, pose: number, robot = false) {
   return h;
 }
 const colors = ["#ffde98", "#9fe4eb", "#ffb5c8", "#c6b9f7", "#acf0cd"];
+const digit = new T.CapsuleGeometry(1, 1, 8, 24);
 function balloon(color: string, pose: number) {
   const g = group(scene);
   const skin = new T.MeshStandardMaterial({
     color,
-    roughness: 0.43,
+    roughness: 0.57,
     emissive: color,
-    emissiveIntensity: 0.12,
+    emissiveIntensity: 0.16,
   });
   function puff(
     x: number,
@@ -141,41 +142,68 @@ function balloon(color: string, pose: number) {
     m.material = skin;
     return m;
   }
-  puff(0, -0.23, 0, 0.84, 0.82, 0.66);
+  puff(0, -0.24, 0, 0.87, 0.81, 0.68);
+  function finger(
+    x: number,
+    y: number,
+    z: number,
+    r: number,
+    length: number,
+    angle: number,
+  ) {
+    const m = new T.Mesh(digit, skin);
+    m.position.set(x, y, z);
+    m.scale.set(r, length / 3, r);
+    m.rotation.z = angle;
+    g.add(m);
+  }
   if (pose === 0) {
     for (let j = 0; j < 4; j++)
-      puff(
-        (j - 1.5) * 0.37,
-        0.31 - Math.abs(1.5 - j) * 0.06,
-        0.28,
-        0.232,
-        0.37,
-        0.29,
+      finger(
+        (j - 1.5) * 0.395,
+        [0.32, 0.4, 0.37, 0.27][j],
+        0.18,
+        0.244,
+        0.77,
+        0.06,
       );
-    puff(-0.39, 0.04, 0.51, 0.44, 0.195, 0.2, 0.28);
+    puff(-0.49, 0.1, 0.46, 0.48, 0.235, 0.235, 0.33);
+  } else if (pose === 1) {
+    for (let j = 0; j < 4; j++)
+      finger(
+        (j - 1.5) * 0.413,
+        [0.64, 0.73, 0.67, 0.52][j],
+        0,
+        0.19,
+        [1.14, 1.33, 1.19, 0.95][j],
+        (1.5 - j) * 0.175,
+      );
+    finger(-0.83, 0, 0.04, 0.23, 1.02, 0.87);
   } else {
-    for (let j = 0; j < 4; j++) {
-      const raised = pose === 1 || j < 2;
-      const x = pose === 1 ? (j - 1.5) * 0.38 : (j - 1) * 0.39;
-      if (raised)
-        puff(
-          x,
-          pose === 1 ? [0.65, 0.75, 0.68, 0.53][j] : 0.78,
-          0.01,
-          0.21,
-          pose === 1 ? 0.62 : 0.78,
-          0.23,
-          pose === 1 ? (1.5 - j) * 0.21 : (0.5 - j) * 0.68,
-        );
-      else puff(x - 0.07, 0.24, 0.345, 0.215, 0.29, 0.27, -0.23);
-    }
-    if (pose === 1) puff(-0.78, 0.03, 0, 0.24, 0.5, 0.26, 0.86);
-    else puff(-0.18, 0.11, 0.52, 0.45, 0.18, 0.21, 0.28);
+    finger(-0.49, 0.77, 0, 0.245, 1.52, 0.43);
+    finger(0.27, 0.8, 0, 0.245, 1.59, -0.38);
+    puff(0.63, 0.18, 0.26, 0.235, 0.32, 0.245, -0.33);
+    puff(0.32, 0.22, 0.36, 0.225, 0.335, 0.235, -0.18);
+    puff(-0.26, 0.14, 0.49, 0.46, 0.205, 0.21, 0.24);
   }
-  const eyes = [-0.221, 0.221].map((x) =>
-    ball(g, ink, x, -0.418, 0.62, 0.052, 0.054, 0.04),
-  );
-  ball(g, ink, 0, -0.46, 0.64, 0.09, 0.021, 0.02);
+  const eyes = [-0.294, 0.294].map((x) => {
+    const eye = group(g, x, -0.345, 0.637);
+    ball(eye, ink, 0, 0, 0, 0.078, 0.098, 0.052);
+    ball(eye, "#fffafa", -0.019, 0.031, 0.049, 0.019);
+    ball(g, "#ff9899", x * 1.39, -0.46, 0.572, 0.087, 0.041, 0.026);
+    return eye;
+  });
+  if (pose === 1) ball(g, ink, 0, -0.438, 0.66, 0.055, 0.067, 0.026);
+  else {
+    const smile = new T.QuadraticBezierCurve3(
+      new T.Vector3(-0.103, -0.414, 0.665),
+      new T.Vector3(0, pose === 0 ? -0.48 : -0.59, 0.667),
+      new T.Vector3(0.103, pose === 0 ? -0.38 : -0.414, 0.665),
+    );
+    g.add(
+      new T.Mesh(new T.TubeGeometry(smile, 12, 0.025, 8, false), mats.get(ink)),
+    );
+  }
   const tie = new T.Mesh(new T.ConeGeometry(0.125, 0.19, 16), skin);
   tie.position.y = -1.09;
   g.add(tie);
@@ -190,8 +218,8 @@ function balloon(color: string, pose: number) {
 }
 import { field, hands } from "./flow";
 const slots = field.length;
-const toys = Array.from({ length: slots }, (_, i) =>
-  [0, 1, 2].map((n) => balloon(colors[i % colors.length], n)),
+const toys = Array.from({ length: slots }, () =>
+  [0, 1, 2].map((n) => balloon(["#ffda94", "#a4ecdc", "#ffb6cf"][n], n)),
 );
 const bots = hands.map(() => {
   const bot = group(scene);
@@ -269,8 +297,7 @@ export function draw(t: number, active: boolean, age: number) {
       g.rotation.z = 0.13 * Math.sin(t * 0.002 + i);
       eyes.forEach(
         (e) =>
-          (e.scale.y =
-            squeeze > 0.5 || (t + 800 * i) % 3500 < 120 ? 0.009 : 0.054),
+          (e.scale.y = squeeze > 0.5 || (t + 800 * i) % 3500 < 120 ? 0.13 : 1),
       );
     });
     const { wave, bits } = bursts[i];

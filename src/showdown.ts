@@ -1,3 +1,4 @@
+import { targetFor } from "./flow";
 let sound = true;
 import "./showdown.css";
 import { draw } from "./arena";
@@ -89,7 +90,11 @@ function paint(t: number) {
     ctx.textAlign = "center";
     ctx.font = "bold 16px system-ui";
     ctx.fillStyle = "#19284a";
-    ctx.fillText(names[h.pose] ?? "?", h.x, h.y - 26);
+    ctx.fillText(
+      h.pose < 0 ? "?" : names[h.pose] + " → " + names[targetFor[h.pose]],
+      h.x,
+      h.y - 26,
+    );
   }
   ctx.shadowBlur = 0;
   for (const e of effects) {
@@ -160,7 +165,7 @@ function pop(i: number) {
   snap.frequency.exponentialRampToValueAtTime(1180 + i * 135, t + 0.19);
   output(snap, t + 0.055, 0.08, 0.14);
 }
-function finish(msg = "比出相同手势，挥手切爆气球") {
+function finish(msg = "石头克剪刀 · 剪刀克布 · 布克石头") {
   session++;
   active = false;
   (video.srcObject as MediaStream | null)?.getTracks().forEach((s) => s.stop());
@@ -260,7 +265,7 @@ function track(t: number) {
     for (const b of field) {
       if (
         !b.live ||
-        b.pose !== shape ||
+        b.pose !== targetFor[shape] ||
         isFinite(b.pop) ||
         b.y < innerHeight * 0.13 ||
         b.y > innerHeight * 0.95
@@ -342,11 +347,12 @@ function tick() {
     text(
       "hint",
       !hands.some((h) => t - h.seen < 200)
-        ? "抬手移动光圈，划过同手势气球"
+        ? "抬手瞄准 · 石头克剪刀 · 剪刀克布 · 布克石头"
         : !start
-          ? "用光圈划过相同手势的气球"
+          ? "划过你能克制的气球"
           : "换手势切不同气球 · 连切 5 个触发双倍",
-    );(el("bar").firstElementChild as HTMLElement).style.width =
+    );
+    (el("bar").firstElementChild as HTMLElement).style.width =
       (remaining / 45) * 100 + "%";
     if (!remaining && t - hit >= 930) {
       finish("共爆破 " + total + " 个气球 · 最高 " + best + " 连击");
