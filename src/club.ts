@@ -9,8 +9,8 @@ let began = -1,
   buffer: AudioBuffer | undefined;
 let meter: AnalyserNode | undefined;
 const spectrum = new Uint8Array(512);
-const beatMs = 60000 / 144;
-const lastCue = 19;
+const beatMs = 60000 / 156;
+const lastCue = 21;
 export function cueAge(born: number) {
   return Math.max(0, phase - (born - began) / beatMs);
 }
@@ -102,8 +102,8 @@ function rhythm() {
 }
 export let phase = -1;
 let previous = -1,
-  pairPose = -1;
-const music = fetch("./club.mp3?v=3")
+  lastPose = -1;
+const music = fetch("./club.mp3?v=4")
   .then((r) => r.arrayBuffer())
   .catch(() => null);
 export async function prepare(a: AudioContext) {
@@ -122,7 +122,7 @@ export async function prepare(a: AudioContext) {
     buffer = await a.decodeAudioData(bytes.slice(0)).catch(() => undefined);
 }
 export function volume(on: boolean) {
-  if (gain) gain.gain.value = on ? 0.73 : 0;
+  if (gain) gain.gain.value = on ? 0.98 : 0;
 }
 function stop() {
   source?.stop();
@@ -141,15 +141,15 @@ export function enter(t: number) {
   bass = treble = bounce = 0;
   began = t;
   phase = 0;
-  previous = pairPose = -1;
+  previous = lastPose = -1;
   document.body.classList.add("club");
   if (gain && buffer) {
     source = gain.context.createBufferSource();
     source.buffer = buffer;
     source.connect(meter ?? gain);
-    // The first kick in club.mp3 starts 40 ms into the decoded track.
-    downbeat = gain.context.currentTime + 0.04;
-    source.start(downbeat - 0.04);
+    // The first kick in club.mp3 starts 37 ms into the decoded track.
+    downbeat = gain.context.currentTime + 0.037;
+    source.start(downbeat - 0.037);
   }
 }
 export function frenzy(t: number, start: number) {
@@ -184,12 +184,10 @@ export function schedule(t: number, start: number) {
     for (let cue = Math.max(previous + 1, current - 3); cue <= current; cue++) {
       previous = cue;
       const lane = 1 + (cue % 2);
-      // Each left-right sweep uses one pose. Change only on the next left cue.
-      if (lane === 1 || pairPose < 0)
-        pairPose =
-          pairPose < 0
-            ? Math.floor(Math.random() * 3)
-            : (pairPose + 1 + Math.floor(Math.random() * 2)) % 3;
+      lastPose =
+        lastPose < 0
+          ? Math.floor(Math.random() * 3)
+          : (lastPose + 1 + Math.floor(Math.random() * 2)) % 3;
       const b = field.find((b) => !b.live);
       if (!b) continue;
       Object.assign(b, {
@@ -198,7 +196,7 @@ export function schedule(t: number, start: number) {
         lane,
         born: began + cue * 2 * beatMs,
         pop: Infinity,
-        pose: pairPose,
+        pose: lastPose,
         color: pastels[Math.floor(Math.random() * 5)],
         kickX: 0,
         kickY: 0,
