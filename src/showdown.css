@@ -250,3 +250,7 @@ footer {
 .play footer {
   bottom: 6%;
 }
+.play #feedback {
+  top: 28%;
+  font-size: min(6vw, 5.6vh);
+}

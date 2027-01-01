@@ -1,8 +1,37 @@
 import { impact, burstMs, reduced } from "./impact";
-import { cocoa } from "./flow";
+import { ripple, cocoa } from "./flow";
 import { splat, paintMess, clearMess } from "./mess";
 import { targetFor } from "./flow";
 let sound = true;
+let energy = 0,
+  shoutUntil = 0,
+  shakeAngle = 0,
+  shakeAt = -Infinity;
+function shout(label: string, t: number) {
+  el("feedback")
+    .getAnimations()
+    .forEach((a) => a.cancel());
+  text("feedback", label);
+  shoutUntil = t + 620;
+  if (!reduced)
+    el("feedback").animate(
+      [
+        { transform: "translate(-50%,-50%) scale(.65)", opacity: 0 },
+        {
+          transform: "translate(-50%,-50%) scale(1.12)",
+          opacity: 1,
+          offset: 0.2,
+        },
+        {
+          transform: "translate(-50%,-65%) scale(1)",
+          opacity: 1,
+          offset: 0.65,
+        },
+        { transform: "translate(-50%,-85%)", opacity: 0 },
+      ],
+      { duration: 620 },
+    );
+}
 import "./showdown.css";
 import { draw } from "./arena";
 import {
@@ -46,8 +75,9 @@ document.querySelector("#stage")!.after(trail);
 const ctx = trail.getContext("2d")!;
 const effects: (Bubble & {
   time: number;
+  fired?: boolean;
   score: number;
-  angle: number;
+
   chain: number;
 })[] = [];
 function paint(t: number) {
@@ -57,6 +87,36 @@ function paint(t: number) {
   }
   ctx.clearRect(0, 0, innerWidth, innerHeight);
   if (!active) return;
+  const hot = t < feverUntil || (start > 0 && t - start >= 37000);
+  if (hot && !reduced) {
+    const g = ctx.createLinearGradient(0, 0, innerWidth, innerHeight);
+    for (let i = 0; i <= 6; i++)
+      g.addColorStop(i / 6, "hsla(" + (t * 0.14 + i * 60) + ",95%,68%,.36)");
+    ctx.strokeStyle = g;
+    ctx.lineWidth = innerHeight * 0.022;
+    ctx.strokeRect(0, 0, innerWidth, innerHeight);
+  }
+  if (hot && !reduced) {
+    ctx.save();
+    ctx.globalAlpha = 0.11;
+    ctx.lineWidth = innerHeight * 0.065;
+    for (let i = 0; i < 3; i++) {
+      ctx.strokeStyle = ["#ff82ad", "#fff7af", "#87fff4"][i];
+      const y = innerHeight * (0.47 + 0.33 * Math.sin(t * 0.003 + i));
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.bezierCurveTo(
+        innerWidth * 0.35,
+        y - innerHeight * 0.5,
+        innerWidth * 0.65,
+        innerHeight * 1.2 - y,
+        innerWidth,
+        innerHeight - y,
+      );
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   paintMess(ctx, t);
   ctx.lineCap = "round";
   for (const h of hands) {
@@ -67,8 +127,12 @@ function paint(t: number) {
     for (let j = 1; j < h.trail.length; j++) {
       const a = h.trail[j - 1],
         b = h.trail[j];
-      ctx.lineWidth = 15 * (1 - (t - b.t) / 200);
-      ctx.strokeStyle = color;
+      ctx.lineWidth =
+        (3 + Math.min(1, h.speed) * (hot ? 27 : 15 + Math.min(combo, 8))) *
+        (1 - (t - b.t) / 200);
+      ctx.strokeStyle = hot
+        ? "hsl(" + ((t * 0.35 + j * 31) % 360) + ",95%,66%)"
+        : color;
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
@@ -107,7 +171,7 @@ function paint(t: number) {
     ctx.save();
     ctx.translate(e.x, e.y);
     ctx.globalAlpha = Math.min(1, (1 - u) * 3);
-    impact(ctx, t - e.time, e.r, e.angle, e.color, e.chain);
+    impact(ctx, t - e.time, e.r, e.angle, e.color, e.chain, e.pose, e.power);
     const spring = reduced
       ? 1
       : 1 - 0.65 * Math.exp(-u * 13) * Math.cos(u * 26);
@@ -128,10 +192,24 @@ function paint(t: number) {
 }
 let noise: AudioBuffer | undefined;
 let limiter: DynamicsCompressorNode | undefined;
-function pop(i: number, dirty: boolean) {
+function getNoise(a: AudioContext) {
+  if (!noise) {
+    noise = a.createBuffer(1, Math.floor(a.sampleRate * 0.14), a.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let n = 0; n < data.length; n++) data[n] = Math.random() * 2 - 1;
+  }
+  return noise;
+}
+function pop(
+  i: number,
+  dirty: boolean,
+  shape: number,
+  delay: number,
+  strong: boolean,
+) {
   if (!audio || !sound) return;
   const a = audio,
-    t = a.currentTime + i * 0.012;
+    t = a.currentTime + delay / 1000;
   if (!limiter) {
     limiter = a.createDynamicsCompressor();
     limiter.threshold.value = -12;
@@ -141,15 +219,11 @@ function pop(i: number, dirty: boolean) {
     limiter.connect(a.destination);
   }
   const bus = limiter,
-    big = combo % 5 === 0,
+    big = strong || combo % 5 === 0,
     pitch = 1 + Math.min(combo - 1, 9) * 0.059,
     burst = t + burstMs / 1000;
 
-  if (!noise) {
-    noise = a.createBuffer(1, Math.floor(a.sampleRate * 0.14), a.sampleRate);
-    const data = noise.getChannelData(0);
-    for (let n = 0; n < data.length; n++) data[n] = Math.random() * 2 - 1;
-  }
+  const sample = getNoise(a);
   const output = (
     node: AudioScheduledSourceNode,
     when: number,
@@ -164,11 +238,11 @@ function pop(i: number, dirty: boolean) {
     node.stop(when + length);
   };
   const crack = a.createBufferSource();
-  crack.buffer = noise;
-  crack.playbackRate.value = 1.35 + Math.random() * 0.3;
+  crack.buffer = sample;
+  crack.playbackRate.value = [0.66, 1.05, 2.1][shape] + Math.random() * 0.25;
   output(crack, t, 0.24, 0.043);
   const thump = a.createBufferSource();
-  thump.buffer = noise;
+  thump.buffer = sample;
   thump.playbackRate.value = dirty ? 0.32 : 0.75;
   output(thump, burst, 0.13, dirty ? 0.24 : 0.094);
   function bend(
@@ -183,11 +257,45 @@ function pop(i: number, dirty: boolean) {
     o.frequency.exponentialRampToValueAtTime(to, at + duration * 0.57);
     output(o, at, volume, duration);
   }
+  if (shape === 0) bend(t, 156, 39, 0.43, 0.32);
+  if (shape === 1) {
+    bend(t, 280, 720, 0.21, 0.095);
+    bend(burst + 0.064, 530, 190, 0.16, 0.15);
+  }
+  if (shape === 2) bend(t, 1950, 425, 0.075, 0.09);
   bend(burst, 255, big ? 43 : 65, big ? 0.48 : 0.34, big ? 0.33 : 0.205);
   bend(burst, dirty ? 225 : 810 * pitch, dirty ? 82 : 205 * pitch, 0.23, 0.13);
   if (dirty) bend(burst + 0.105, 160, 56, 0.28, 0.21);
   else bend(burst + 0.038, 560 * pitch, 1050 * pitch, 0.093, 0.16);
   if (big) bend(burst + 0.099, 420, 1850, 0.17, 0.26);
+}
+function swish(miss = false) {
+  if (!audio || !sound) return;
+  const a = audio,
+    t = a.currentTime,
+    g = a.createGain();
+  g.gain.setValueAtTime(0.001, t);
+  g.gain.linearRampToValueAtTime(miss ? 0.065 : 0.12, t + 0.022);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+  g.connect(limiter ?? a.destination);
+  if (miss) {
+    const o = a.createOscillator();
+    o.frequency.setValueAtTime(180, t);
+    o.frequency.linearRampToValueAtTime(310, t + 0.08);
+    o.connect(g);
+    o.start();
+    o.stop(t + 0.13);
+    return;
+  }
+  const sample = getNoise(a);
+  const src = a.createBufferSource(),
+    filter = a.createBiquadFilter();
+  src.buffer = sample;
+  filter.type = "bandpass";
+  filter.frequency.setValueAtTime(2800, t);
+  filter.frequency.exponentialRampToValueAtTime(320, t + 0.13);
+  src.connect(filter).connect(g);
+  src.start();
 }
 function finish(msg = "石头克剪刀 · 剪刀克布 · 布克石头") {
   session++;
@@ -237,6 +345,8 @@ async function begin() {
     );
     if (id !== session) return;
     active = true;
+    energy = shoutUntil = 0;
+    shakeAt = -Infinity;
     points = combo = best = total = feverUntil = freeze = start = 0;
     last = -1;
     hit = -Infinity;
@@ -285,28 +395,79 @@ function track(t: number) {
       from.x = h.x;
       from.y = h.y;
     }
+    h.speed =
+      (Math.hypot(h.x - from.x, h.y - from.y) * 1000) /
+      Math.max(1, gap) /
+      innerHeight;
+    if (fresh || shape !== prev) {
+      h.changed = t;
+      h.count = 0;
+    }
+    if (h.speed > 1.35 && t > h.whoosh) {
+      swish();
+      h.whoosh = t + 225;
+    }
     h.trail.push({ x: h.x, y: h.y, t });
     if (shape < 0) continue;
-    for (const b of field) {
-      if (
-        !b.live ||
-        b.pose !== targetFor[shape] ||
-        isFinite(b.pop) ||
-        b.y < innerHeight * 0.13 ||
-        b.y > innerHeight * 0.95
+    const dx = h.x - from.x,
+      dy = h.y - from.y,
+      angle = Math.atan2(dy, dx);
+    const targets = field
+      .filter(
+        (b) =>
+          b.live &&
+          !isFinite(b.pop) &&
+          b.y >= innerHeight * 0.13 &&
+          b.y <= innerHeight * 0.95 &&
+          sweep(from, h, b) <= b.r * 1.16 + 12,
       )
-        continue;
-      if (sweep(from, h, b) > b.r * 1.16 + 12) continue;
+      .sort((a, b) => (a.x - b.x) * dx + (a.y - b.y) * dy);
+    const matches = targets.filter((b) => b.pose === targetFor[shape]);
+    if (
+      !matches.length &&
+      targets.length &&
+      t - targets[0].miss > 700 &&
+      h.speed > 0.32
+    ) {
+      targets[0].miss = t;
+      targets[0].wobble = 0.24;
+      swish(true);
+    }
+    if (
+      t - h.strike > 245 ||
+      h.speed < 0.22 ||
+      Math.cos(angle - h.direction) < 0.35
+    )
+      h.count = 0;
+    for (const b of matches) {
+      h.count++;
+      h.strike = t;
+      h.direction = angle;
       start ||= t;
       combo = t - hit < 1550 ? combo + 1 : 1;
       hit = t;
       total++;
       best = Math.max(best, combo);
-      if (combo % 5 === 0) feverUntil = t + 3400;
-      freeze = t + (combo % 5 === 0 ? 76 : 28);
-      b.pop = t;
-      if (b.color === cocoa) splat(b, t + burstMs);
-      pop(Math.min(5, n++), b.color === cocoa);
+      const hot = t < feverUntil || t - start >= 37000;
+      if (!hot) energy++;
+      if (!hot && (energy >= 15 || combo === 10)) {
+        feverUntil = t + 5000;
+        energy = 0;
+        shout("SQUISH FRENZY!", t);
+      } else if (h.count >= 2)
+        shout("×" + h.count + " " + ["SMASH!", "SQUISH!", "SLICE!"][shape], t);
+      else if (combo === 3 || combo === 6)
+        shout(combo === 3 ? "NICE!" : "AWESOME!", t);
+      const strong = h.count >= 3 || combo % 5 === 0;
+      const delay = Math.min(n * 35, 140);
+      b.pop = t + delay;
+      b.angle = angle;
+      b.power = (strong ? 1.4 : 1) + (hot ? 0.2 : 0);
+      freeze = Math.max(freeze, b.pop + (strong ? 86 : 32));
+      shakeAngle = angle;
+      shakeAt = b.pop;
+      if (b.color === cocoa) splat(b, b.pop + burstMs);
+      pop(Math.min(5, n++), b.color === cocoa, shape, delay, strong);
       if (!reduced) {
         const badge = el(combo >= 2 ? "title" : "score");
         badge.getAnimations().forEach((a) => a.cancel());
@@ -325,18 +486,11 @@ function track(t: number) {
       points += bonus;
       effects.push({
         ...b,
-        time: t,
+        time: b.pop,
         score: bonus,
         chain: combo,
         angle: Math.atan2(h.y - from.y, h.x - from.x),
       });
-      for (const f of field) {
-        const dx = f.x - b.x,
-          dy = f.y - b.y,
-          len = Math.hypot(dx, dy);
-        if (f.live && len > 0 && len < b.r * 3.2)
-          f.vx += (dx / len) * b.r * 1.45;
-      }
     }
   }
 }
@@ -362,6 +516,12 @@ function tick() {
   if (active) {
     const remaining = start ? Math.max(0, 45 - (t - start) / 1000) : 45;
     const fever = t < feverUntil || remaining <= 8;
+    if (t >= shoutUntil) text("feedback", "");
+    for (const e of effects)
+      if (!e.fired && t >= e.time + burstMs) {
+        e.fired = true;
+        if (!reduced) ripple(e);
+      }
     if (remaining > 0) flow(t, t < freeze, fever);
     if (remaining > 0)
       try {
@@ -389,7 +549,9 @@ function tick() {
         ? "抬手瞄准 · 石头克剪刀 · 剪刀克布 · 布克石头"
         : !start
           ? "划过你能克制的气球"
-          : "换手势切不同气球 · 连切 5 个触发双倍",
+          : fever
+            ? "双倍得分 · 尽情挥手！"
+            : "10 连击或蓄满能量触发双倍 · " + energy + "/15",
     );
     (el("bar").firstElementChild as HTMLElement).style.width =
       (remaining / 45) * 100 + "%";
@@ -400,7 +562,7 @@ function tick() {
       text("cam", "再来一局");
     }
   }
-  draw(t, active, t - hit, combo);
+  draw(t, active, t - shakeAt, combo, shakeAngle);
   paint(t);
   requestAnimationFrame(tick);
 }

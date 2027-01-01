@@ -34,10 +34,13 @@ function stain(b: Bubble, time: number) {
     c.save();
     c.translate(
       b.x + (x - b.x) * spread,
-      b.y + (y - b.y) * spread + r * flow * flow * 0.14,
+      b.y +
+        (y - b.y) * spread +
+        r * flow * flow * (0.14 + Math.max(0, flow - 1.8) * 0.38),
     );
     const s = r * (spread + 0.14 * Math.sin(fly * Math.PI));
-    c.scale(s, s);
+    const bounce = Math.sin(fly * Math.PI) * 0.24;
+    c.scale(s * (1 + bounce), s * (1 - bounce));
     c.globalAlpha = clamp((3.25 - age) / 0.69);
     c.shadowBlur = 0;
     const blob = new Path2D();

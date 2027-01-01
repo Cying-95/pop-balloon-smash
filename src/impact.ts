@@ -1,4 +1,4 @@
-export const burstMs = 34;
+export const burstMs = 58;
 export const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 export function impact(
   c: CanvasRenderingContext2D,
@@ -7,8 +7,10 @@ export function impact(
   angle: number,
   color: string,
   chain: number,
+  pose: number,
+  power: number,
 ) {
-  const big = chain % 5 === 0,
+  const big = chain % 5 === 0 || power >= 1.4,
     gold = big ? "#ffba25" : color;
   const u = Math.max(0, (ms - burstMs) / (big ? 410 : 295));
   if (u >= 1) return;
@@ -44,11 +46,39 @@ export function impact(
   c.fillStyle = "#fff";
   c.shadowBlur = 10;
   c.shadowColor = gold;
-  const end = 1.35 + radius * 1.52;
-  c.beginPath();
-  c.moveTo(-1.65 + radius, 0.27);
-  c.quadraticCurveTo(0.1, -0.34, end, -0.12);
-  c.quadraticCurveTo(0.3, 0.04, -1.65 + radius, 0.27);
-  c.fill();
+  if (pose === 2) {
+    c.strokeStyle = "#fffbe7";
+    c.lineWidth = 0.055;
+    for (let i = 0; i < 7; i++) {
+      c.rotate(0.898);
+      c.beginPath();
+      c.moveTo(radius, 0);
+      c.lineTo(0.38 + radius, 0.1);
+      c.lineTo(0.48 + radius, -0.05);
+      c.lineTo(0.9 + radius * 1.45, 0.13);
+      c.stroke();
+    }
+  } else if (pose === 0) {
+    c.strokeStyle = "#ffffff";
+    c.lineWidth = 0.085 * (1 - u);
+    c.beginPath();
+    c.ellipse(
+      0,
+      0,
+      0.75 + radius * 1.67,
+      0.35 + radius * 0.83,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    c.stroke();
+  } else {
+    const end = 1.35 + radius * 1.52;
+    c.beginPath();
+    c.moveTo(-1.65 + radius, 0.27);
+    c.quadraticCurveTo(0.1, -0.34, end, -0.12);
+    c.quadraticCurveTo(0.3, 0.04, -1.65 + radius, 0.27);
+    c.fill();
+  }
   c.restore();
 }

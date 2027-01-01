@@ -3,6 +3,12 @@ export const pastels = ["#ffde98", "#9fe4eb", "#ffb5c8", "#c6b9f7", "#acf0cd"];
 export const targetFor = [2, 0, 1] as readonly number[]; // rock, paper, scissors
 export type XY = { x: number; y: number };
 export type Cursor = XY & {
+  speed: number;
+  changed: number;
+  count: number;
+  strike: number;
+  direction: number;
+  whoosh: number;
   pose: number;
   seen: number;
   trail: (XY & { t: number })[];
@@ -10,6 +16,12 @@ export type Cursor = XY & {
 export const hands: Cursor[] = Array.from({ length: 2 }, () => ({
   x: 0,
   y: 0,
+  speed: 0,
+  changed: 0,
+  count: 0,
+  strike: -Infinity,
+  direction: 0,
+  whoosh: 0,
   seen: -Infinity,
   pose: -1,
   trail: [],
@@ -17,6 +29,12 @@ export const hands: Cursor[] = Array.from({ length: 2 }, () => ({
 export const field = Array.from({ length: 22 }, () => ({
   x: 0,
   y: 0,
+  kickX: 0,
+  kickY: 0,
+  wobble: 0,
+  angle: 0,
+  power: 1,
+  miss: -Infinity,
   vx: 0,
   vy: 0,
   r: 0,
@@ -63,6 +81,12 @@ function launch(t: number, seed = false) {
         ? cocoa
         : pastels[Math.floor(Math.random() * pastels.length)],
     live: true,
+    kickX: 0,
+    kickY: 0,
+    wobble: 0,
+    angle: 0,
+    power: 1,
+    miss: -Infinity,
     born: t,
     pop: Infinity,
     vx: rand(-0.16, 0.16) * Math.min(w, h),
@@ -72,6 +96,8 @@ function launch(t: number, seed = false) {
 export function resetFlow(t: number) {
   field.forEach((b) => (b.live = false));
   hands.forEach((h) => {
+    h.speed = h.count = h.whoosh = 0;
+    h.strike = -Infinity;
     h.seen = -Infinity;
     h.trail = [];
     h.pose = -1;
@@ -94,6 +120,12 @@ export function flow(t: number, slow: boolean, fever: boolean) {
       if (t - b.pop > 610) b.live = false;
       continue;
     }
+    const decay = Math.exp(-dt * 8);
+    b.x += (b.kickX * (1 - decay)) / 8;
+    b.y += (b.kickY * (1 - decay)) / 8;
+    b.kickX *= decay;
+    b.kickY *= decay;
+    b.wobble *= Math.exp(-dt * 5);
     b.vx = Math.max(-innerWidth * 0.23, Math.min(innerWidth * 0.23, b.vx));
     b.x +=
       (b.vx + Math.sin((t - b.born) * 0.002 + b.y * 0.002) * b.r * 0.43) * dt;
@@ -115,6 +147,16 @@ export function flow(t: number, slow: boolean, fever: boolean) {
         d = Math.hypot(dx, dy) || 1;
       const push =
         (Math.max(0, (a.r + b.r) * 0.97 - d) * Math.min(0.4, dt * 6)) / d;
+      if (push > 0) {
+        const compression = Math.min(0.19, push * 0.9);
+        a.wobble = Math.max(a.wobble, compression);
+        b.wobble = Math.max(b.wobble, compression);
+        const impulse = push * 4;
+        a.kickX += dx * impulse;
+        b.kickX -= dx * impulse;
+        a.kickY += dy * impulse;
+        b.kickY -= dy * impulse;
+      }
       a.x += dx * push;
       b.x -= dx * push;
       a.y += dy * push;
@@ -130,4 +172,19 @@ export function sweep(a: XY, b: XY, p: XY) {
     Math.max(0, ((p.x - a.x) * x + (p.y - a.y) * y) / (x * x + y * y || 1)),
   );
   return Math.hypot(p.x - a.x - u * x, p.y - a.y - u * y);
+}
+
+export function ripple(b: Bubble) {
+  for (const f of field) {
+    if (!f.live || isFinite(f.pop)) continue;
+    const dx = f.x - b.x,
+      dy = f.y - b.y,
+      d = Math.hypot(dx, dy);
+    if (!d || d > b.r * 5) continue;
+    const force = (1 - d / (5 * b.r)) ** 2 * b.power;
+    const kick = (Math.min(10, force * (b.pose === 2 ? 15 : 10)) * b.r) / d;
+    f.kickX += dx * kick;
+    f.kickY += dy * kick;
+    f.wobble = Math.min(0.42, f.wobble + force * 0.62);
+  }
 }

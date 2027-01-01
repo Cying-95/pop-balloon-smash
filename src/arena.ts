@@ -2,6 +2,7 @@ import { burstMs, reduced } from "./impact";
 import * as T from "three";
 const canvas = document.querySelector("canvas")!;
 const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.localClippingEnabled = true;
 const scene = new T.Scene(),
   camera = new T.OrthographicCamera(-6, 6, 4, -4, 0.1, 60);
 camera.position.z = 20;
@@ -16,7 +17,7 @@ function group(p: T.Object3D, x = 0, y = 0, z = 0) {
   p.add(g);
   return g;
 }
-const geometry = new T.SphereGeometry(1, 36, 24);
+const geometry = new T.SphereGeometry(1, 24, 16);
 const mats = new Map<string, T.MeshStandardMaterial>();
 const graphite = "#26324a",
   ivory = "#fff6e6",
@@ -121,7 +122,7 @@ function hand(parent: T.Group, c: string, pose: number, robot = false) {
   return h;
 }
 import { pastels as colors } from "./flow";
-const digit = new T.CapsuleGeometry(1, 1, 8, 24);
+const digit = new T.CapsuleGeometry(1, 1, 6, 18);
 function balloon(color: string, pose: number) {
   const g = group(scene);
   const skin = new T.MeshStandardMaterial({
@@ -217,7 +218,9 @@ function balloon(color: string, pose: number) {
   g.add(new T.Mesh(new T.TubeGeometry(ribbon, 20, 0.018, 6, false), skin));
   return { g, eyes, skin };
 }
-import { field, hands } from "./flow";
+import { cocoa, targetFor, field, hands } from "./flow";
+for (const color of [...colors, cocoa])
+  if (!mats.has(color)) mats.set(color, new T.MeshStandardMaterial({ color }));
 const slots = field.length;
 const toys = Array.from({ length: slots }, () =>
   [0, 1, 2].map((n) => balloon(["#ffda94", "#a4ecdc", "#ffb6cf"][n], n)),
@@ -244,9 +247,31 @@ const bursts = toys.map((_, i) => {
       0.034,
     ),
   );
-  return { wave, bits };
+  // Clip copies of the open hand along the actual swipe, then spin them apart.
+  const halves = [-1, 1].map((sign) => {
+    const plane = new T.Plane();
+    const half = toys[i][1].g.clone();
+    const skin = toys[i][1].skin.clone();
+    skin.clippingPlanes = [plane];
+    skin.side = T.DoubleSide;
+    half.traverse((o) => {
+      if (o instanceof T.Mesh) {
+        if (o.material === toys[i][1].skin) o.material = skin;
+        else o.visible = false;
+      }
+    });
+    scene.add(half);
+    return { half, plane, skin, sign };
+  });
+  return { wave, bits, halves };
 });
-export function draw(t: number, active: boolean, age: number, chain: number) {
+export function draw(
+  t: number,
+  active: boolean,
+  age: number,
+  chain: number,
+  angle: number,
+) {
   const w = innerWidth,
     h = innerHeight,
     height = (12 * h) / w;
@@ -269,6 +294,8 @@ export function draw(t: number, active: boolean, age: number, chain: number) {
         Math.cos((age - burstMs) * 0.132) *
         Math.exp(-(age - burstMs) / 66)
       : 0;
+  camera.position.y = -camera.position.x * Math.sin(angle);
+  camera.position.x *= Math.cos(angle);
   const unit = 12 / w;
   toys.forEach((variants, i) => {
     const b = field[i],
@@ -290,32 +317,81 @@ export function draw(t: number, active: boolean, age: number, chain: number) {
       skin.color.set(tint);
       skin.emissive.copy(skin.color);
       g.position.set(x, y, main ? 0 : -1);
+      const near = hands
+        .filter((h) => active && t - h.seen < 175)
+        .sort(
+          (a, c) =>
+            Math.hypot(a.x - b.x, a.y - b.y) - Math.hypot(c.x - b.x, c.y - b.y),
+        )[0];
+      const dx = near ? near.x - b.x : 0,
+        dy = near ? near.y - b.y : 0,
+        d = Math.hypot(dx, dy) || 1;
+      const danger = near && targetFor[near.pose] === p && d < b.r * 3;
       const squeeze =
-        active && elapsed > 0
-          ? Math.sin(Math.min(1, elapsed / (burstMs * 1.6)) * Math.PI)
-          : 0;
+        active && elapsed >= 0 ? Math.cos((elapsed / burstMs) * 1.9) : 0;
       const enter = active ? Math.min(1, (t - round) / 260) : 1;
       g.scale.setScalar(
         scale * (0.55 + 0.45 * enter + 0.14 * Math.sin(enter * Math.PI)),
       );
-      g.scale.y *= 1 - 0.29 * squeeze;
-      g.scale.x *= 1 + 0.23 * squeeze;
-      g.rotation.z = 0.13 * Math.sin(t * 0.002 + i);
-      eyes.forEach(
-        (e) =>
-          (e.scale.y = squeeze > 0.5 || (t + 800 * i) % 3500 < 120 ? 0.13 : 1),
-      );
+      const wobble = active && !reduced ? b.wobble : 0;
+      const squash = wobble * Math.sin(t * 0.029 + i) - (1 - enter) * 0.2;
+      skin.emissiveIntensity = 0.16 + Math.max(0, squeeze) * 0.53;
+      g.scale.y *= 1 - (p === 0 ? 0.52 : 0.33) * squeeze - squash;
+      g.scale.x *= 1 + (p === 0 ? 0.41 : 0.19) * squeeze + squash;
+      if (active && b.color === cocoa && elapsed >= 0)
+        g.scale.multiplyScalar(1.27);
+      g.rotation.z =
+        0.13 * Math.sin(t * 0.002 + i) + wobble * Math.cos(t * 0.022);
+      eyes.forEach((e, k) => {
+        e.position.x = (k ? 1 : -1) * 0.294 + (dx / d) * 0.067;
+        e.position.y = -0.345 - (dy / d) * 0.059;
+        e.scale.x = 1.17;
+        e.scale.y =
+          elapsed >= 0 ||
+          (t + 800 * i) % 3500 < 120 ||
+          (active && t - b.miss < 200)
+            ? 0.14
+            : danger || wobble > 0.17
+              ? 1.56
+              : 1.12;
+        e.rotation.z =
+          (k ? 1 : -1) * (tint === cocoa ? 0.34 : elapsed >= 0 ? 0.57 : 0);
+      });
     });
-    const { wave, bits } = bursts[i];
+    const { wave, bits, halves } = bursts[i];
     const u = (elapsed - burstMs) / 485;
     wave.visible = visible && burst && u < 1;
+    for (const { half, plane, skin, sign } of halves) {
+      half.visible =
+        wave.visible && p === 1 && u < 0.78 && !reduced && b.color !== cocoa;
+      if (!half.visible) continue;
+      const travel = scale * sign * (1 - (1 - u) ** 4) * 1.32;
+      half.position.set(
+        x + Math.sin(b.angle) * travel,
+        y + Math.cos(b.angle) * travel - u * u * scale * 3,
+        1,
+      );
+      half.scale.setScalar(scale * (1 - u / 0.78));
+      half.rotation.z = sign * u * 2;
+      skin.color.set(b.color);
+      skin.emissive.copy(skin.color);
+      plane.normal.set(
+        sign * Math.sin(b.angle - half.rotation.z),
+        sign * Math.cos(b.angle - half.rotation.z),
+        0,
+      );
+      plane.constant = -plane.normal.dot(half.position);
+    }
     if (wave.visible) {
       wave.position.set(x, y, 2);
-      wave.scale.setScalar(scale * (0.49 + (1 - (1 - u) ** 4) * 2.08));
+      wave.scale.setScalar(
+        scale * (0.49 + (1 - (1 - u) ** 4) * 2.08 * b.power),
+      );
       wave.material.opacity = (1 - u) ** 2;
     }
+    const bubble = b;
     bits.forEach((b, k) => {
-      b.visible = wave.visible;
+      b.visible = wave.visible && (!reduced || k < 5);
       if (!b.visible) return;
       const a = k * 2.4 + i,
         r = (1 - (1 - u) ** 3) * scale * (1.05 + (k % 9) * 0.254);
@@ -325,7 +401,18 @@ export function draw(t: number, active: boolean, age: number, chain: number) {
         3,
       );
       b.rotation.set(k + u * 9, a, u * 12 + k);
-      b.scale.set(0.062, 0.135, 0.04).multiplyScalar((1 - u * u) * scale);
+      const dirty = bubble.color === cocoa;
+      b.material = mats.get(
+        dirty ? cocoa : k % 3 ? bubble.color : colors[(k + i) % 5],
+      )!;
+      const size =
+        (1 - u * u) * scale * bubble.power * (k % 4 === 0 ? 1.48 : 0.76);
+      if (p === 0 || dirty) b.scale.set(0.116, 0.155, 0.116);
+      else if (p === 2) b.scale.set(0.14, 0.197, 0.046);
+      else b.scale.set(0.046, 0.156, 0.035);
+      b.scale.multiplyScalar(size);
+      b.position.x += Math.cos(bubble.angle) * scale * u * 0.82;
+      b.position.y -= Math.sin(bubble.angle) * scale * u * 0.82;
     });
   });
   bots.forEach(({ bot, poses }, i) => {
@@ -334,7 +421,13 @@ export function draw(t: number, active: boolean, age: number, chain: number) {
     poses.forEach((o, j) => (o.visible = j === cursor.pose));
     const k = Math.min(height * 0.063, 0.55);
     const side = cursor.x > w / 2 ? 1 : -1;
-    bot.rotation.z = side * 0.65;
+    const elapsed = t - cursor.changed;
+    const spring = reduced
+      ? 0
+      : Math.exp(-elapsed / 95) * Math.sin(elapsed * 0.037);
+    bot.rotation.z = side * (0.65 + spring * 0.33);
+    for (const f of poses[Math.max(0, cursor.pose)].children)
+      if (f instanceof T.Group) f.scale.y = 1 + 0.25 * spring;
     bot.position.set(
       cursor.x * unit - 6 + side * k * 0.87,
       height / 2 - cursor.y * unit - k * 1.17,
