@@ -254,3 +254,40 @@ footer {
   top: 28%;
   font-size: min(6vw, 5.6vh);
 }
+body.club {
+  background: #270725 url(/club.png) center/100% 100% no-repeat;
+  color: white;
+}
+.club header,
+.club #hint {
+  color: white;
+  text-shadow: 0 2px 5px #21052e;
+}
+.club b {
+  background: #21072f88;
+  box-shadow: none;
+}
+.club #bar {
+  display: none;
+}
+.club section {
+  top: 17%;
+}
+.club #mode {
+  display: block;
+  font: italic 1000 min(6vw, 7vh)/1 Arial;
+  letter-spacing: -0.04em;
+  background: linear-gradient(#ff4bc7, #ffed80);
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 8px #ee228e);
+}
+.club h1 {
+  color: white;
+  -webkit-text-stroke: 0;
+  filter: drop-shadow(0 0 7px #ff6035);
+}
+.club #feedback {
+  top: 43%;
+  font-size: min(4vw, 5vh);
+}

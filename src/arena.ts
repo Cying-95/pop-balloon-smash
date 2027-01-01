@@ -1,3 +1,4 @@
+import { phase } from "./club";
 import { burstMs, reduced } from "./impact";
 import * as T from "three";
 const canvas = document.querySelector("canvas")!;
@@ -144,7 +145,7 @@ function balloon(color: string, pose: number) {
     m.material = skin;
     return m;
   }
-  puff(0, -0.24, 0, 0.87, 0.81, 0.68);
+  puff(0, -0.24, 0, 0.91, 0.86, 0.68);
   function finger(
     x: number,
     y: number,
@@ -173,17 +174,17 @@ function balloon(color: string, pose: number) {
   } else if (pose === 1) {
     for (let j = 0; j < 4; j++)
       finger(
-        (j - 1.5) * 0.413,
+        (j - 1.5) * 0.438,
         [0.64, 0.73, 0.67, 0.52][j],
         0,
-        0.19,
+        0.216,
         [1.14, 1.33, 1.19, 0.95][j],
         (1.5 - j) * 0.175,
       );
     finger(-0.83, 0, 0.04, 0.23, 1.02, 0.87);
   } else {
-    finger(-0.49, 0.77, 0, 0.245, 1.52, 0.43);
-    finger(0.27, 0.8, 0, 0.245, 1.59, -0.38);
+    finger(-0.49, 0.77, 0, 0.273, 1.52, 0.43);
+    finger(0.27, 0.8, 0, 0.273, 1.59, -0.38);
     puff(0.63, 0.18, 0.26, 0.235, 0.32, 0.245, -0.33);
     puff(0.32, 0.22, 0.36, 0.225, 0.335, 0.235, -0.18);
     puff(-0.26, 0.14, 0.49, 0.46, 0.205, 0.21, 0.24);
@@ -216,7 +217,22 @@ function balloon(color: string, pose: number) {
     new T.Vector3(0.02, -1.72, 0),
   ]);
   g.add(new T.Mesh(new T.TubeGeometry(ribbon, 20, 0.018, 6, false), skin));
-  return { g, eyes, skin };
+  const headphones = group(g, 0, -0.11, 0.32);
+  const band = new T.Mesh(
+    new T.TorusGeometry(0.97, 0.058, 10, 44, Math.PI),
+    new T.MeshStandardMaterial({
+      color: 0xad69dc,
+      metalness: 0.48,
+      roughness: 0.3,
+    }),
+  );
+  headphones.add(band);
+  for (const side of [-1, 1]) {
+    ball(headphones, "#57247b", side * 0.89, 0, 0, 0.19, 0.46, 0.36);
+    ball(headphones, "#b251ef", side * 1.04, 0, 0, 0.16, 0.42, 0.32);
+    ball(headphones, "#ffd679", side * 1.13, 0, 0, 0.086, 0.35, 0.29);
+  }
+  return { g, eyes, skin, headphones };
 }
 import { cocoa, targetFor, field, hands } from "./flow";
 for (const color of [...colors, cocoa])
@@ -310,9 +326,10 @@ export function draw(
       : -height * 0.047 + Math.sin(t * 0.0026 + i * 4) * scale * 0.115;
     const main = i % 2 === 0;
     const round = b.born;
-    variants.forEach(({ g, eyes, skin }, j) => {
+    variants.forEach(({ g, eyes, skin, headphones }, j) => {
       g.visible = visible && j === p && !burst;
       if (!g.visible) return;
+      headphones.visible = active && b.dj;
       const tint = active ? b.color : colors[[0, 4, 2][j]];
       skin.color.set(tint);
       skin.emissive.copy(skin.color);
@@ -342,6 +359,10 @@ export function draw(
         g.scale.multiplyScalar(1.27);
       g.rotation.z =
         0.13 * Math.sin(t * 0.002 + i) + wobble * Math.cos(t * 0.022);
+      if (phase >= 0 && !reduced) {
+        g.rotation.z += 0.14 * Math.sin(phase * Math.PI);
+        g.scale.y *= 1 - 0.09 * Math.exp(-6 * (phase % 1));
+      }
       eyes.forEach((e, k) => {
         e.position.x = (k ? 1 : -1) * 0.294 + (dx / d) * 0.067;
         e.position.y = -0.345 - (dy / d) * 0.059;

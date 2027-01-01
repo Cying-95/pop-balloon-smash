@@ -1,10 +1,21 @@
+import {
+  demo,
+  duration,
+  volume,
+  prepare,
+  enter,
+  schedule,
+  lights,
+  phase,
+  resetClub,
+  frenzy,
+} from "./club";
 import { impact, burstMs, reduced } from "./impact";
 import { ripple, cocoa } from "./flow";
 import { splat, paintMess, clearMess } from "./mess";
 import { targetFor } from "./flow";
 let sound = true;
-let energy = 0,
-  shoutUntil = 0,
+let shoutUntil = 0,
   shakeAngle = 0,
   shakeAt = -Infinity;
 function shout(label: string, t: number) {
@@ -67,7 +78,6 @@ let model: HandLandmarker | undefined,
   hit = -Infinity,
   best = 0,
   total = 0,
-  feverUntil = 0,
   freeze = 0;
 import { field, flow, hands, resetFlow, sweep, type Bubble } from "./flow";
 const trail = document.createElement("canvas");
@@ -87,7 +97,7 @@ function paint(t: number) {
   }
   ctx.clearRect(0, 0, innerWidth, innerHeight);
   if (!active) return;
-  const hot = t < feverUntil || (start > 0 && t - start >= 37000);
+  const hot = frenzy(t, start);
   if (hot && !reduced) {
     const g = ctx.createLinearGradient(0, 0, innerWidth, innerHeight);
     for (let i = 0; i <= 6; i++)
@@ -117,6 +127,7 @@ function paint(t: number) {
     }
     ctx.restore();
   }
+  lights(ctx);
   paintMess(ctx, t);
   ctx.lineCap = "round";
   for (const h of hands) {
@@ -157,7 +168,7 @@ function paint(t: number) {
     ctx.shadowBlur = 0;
     ctx.textAlign = "center";
     ctx.font = "bold 16px system-ui";
-    ctx.fillStyle = "#19284a";
+    ctx.fillStyle = phase >= 0 ? "white" : "#19284a";
     ctx.fillText(
       h.pose < 0 ? "?" : names[h.pose] + " → " + names[targetFor[h.pose]],
       h.x,
@@ -299,6 +310,7 @@ function swish(miss = false) {
 }
 function finish(msg = "石头克剪刀 · 剪刀克布 · 布克石头") {
   session++;
+  resetClub();
   clearMess();
   active = false;
   (video.srcObject as MediaStream | null)?.getTracks().forEach((s) => s.stop());
@@ -313,6 +325,7 @@ function finish(msg = "石头克剪刀 · 剪刀克布 · 布克石头") {
 }
 async function begin() {
   const id = ++session;
+  let ready = Promise.resolve();
   el("cam").hidden = true;
   el("reset").hidden = false;
   text("hint", "正在准备手势识别…");
@@ -320,6 +333,7 @@ async function begin() {
     if (window.AudioContext) {
       audio ??= new AudioContext({ latencyHint: "interactive" });
       void audio.resume();
+      ready = prepare(audio).then(() => volume(sound));
     }
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: "user", width: 640, height: 480 },
@@ -343,14 +357,19 @@ async function begin() {
         numHands: 2,
       },
     );
+    await ready;
     if (id !== session) return;
     active = true;
-    energy = shoutUntil = 0;
+    shoutUntil = 0;
     shakeAt = -Infinity;
-    points = combo = best = total = feverUntil = freeze = start = 0;
+    points = combo = best = total = freeze = start = 0;
     last = -1;
     hit = -Infinity;
     resetFlow(performance.now());
+    if (demo) {
+      start = performance.now();
+      enter(start);
+    }
     effects.length = 0;
     document.body.classList.add("play");
     el("notice").hidden = true;
@@ -448,13 +467,9 @@ function track(t: number) {
       hit = t;
       total++;
       best = Math.max(best, combo);
-      const hot = t < feverUntil || t - start >= 37000;
-      if (!hot) energy++;
-      if (!hot && (energy >= 15 || combo === 10)) {
-        feverUntil = t + 5000;
-        energy = 0;
-        shout("SQUISH FRENZY!", t);
-      } else if (h.count >= 2)
+      const hot = frenzy(t, start);
+      if (b.dj) enter(t);
+      if (h.count >= 2)
         shout("×" + h.count + " " + ["SMASH!", "SQUISH!", "SLICE!"][shape], t);
       else if (combo === 3 || combo === 6)
         shout(combo === 3 ? "NICE!" : "AWESOME!", t);
@@ -481,8 +496,7 @@ function track(t: number) {
         );
       }
       const bonus =
-        (100 + 25 * Math.min(4, combo - 1)) *
-        (t < feverUntil || t - start >= 37000 ? 2 : 1);
+        (100 + 25 * Math.min(4, combo - 1)) * (frenzy(t, start) ? 2 : 1);
       points += bonus;
       effects.push({
         ...b,
@@ -494,16 +508,19 @@ function track(t: number) {
     }
   }
 }
+text("clock", demo ? "00:18" : "01:00");
+if (demo) text("cam", "试玩 DISCO");
 el("cam").onclick = begin;
 el("reset").onclick = () => {
   finish();
-  text("clock", "00:45");
+  text("clock", demo ? "00:18" : "01:00");
   text("score", "0 PTS");
   text("cam", "开始挑战");
   (el("bar").firstElementChild as HTMLElement).style.width = "100%";
 };
 el("sound").onclick = () => {
   sound = !sound;
+  volume(sound);
   text("sound", sound ? "音效开" : "已静音");
 };
 el("full").onclick = () =>
@@ -514,15 +531,17 @@ addEventListener("pagehide", () => finish());
 function tick() {
   const t = performance.now();
   if (active) {
-    const remaining = start ? Math.max(0, 45 - (t - start) / 1000) : 45;
-    const fever = t < feverUntil || remaining <= 8;
+    const remaining = start
+      ? Math.max(0, duration - (t - start) / 1000)
+      : duration;
+    const fever = frenzy(t, start);
     if (t >= shoutUntil) text("feedback", "");
     for (const e of effects)
       if (!e.fired && t >= e.time + burstMs) {
         e.fired = true;
         if (!reduced) ripple(e);
       }
-    if (remaining > 0) flow(t, t < freeze, fever);
+    if (remaining > 0 && !schedule(t, start)) flow(t, t < freeze, fever);
     if (remaining > 0)
       try {
         track(t);
@@ -531,10 +550,15 @@ function tick() {
         requestAnimationFrame(tick);
         return;
       }
-    text("clock", "00:" + String(Math.ceil(remaining)).padStart(2, "0"));
+    text(
+      "clock",
+      Math.ceil(remaining) === 60
+        ? "01:00"
+        : "00:" + String(Math.ceil(remaining)).padStart(2, "0"),
+    );
     text("score", points + " PTS");
     if (t - hit > 1550) combo = 0;
-    text("mode", total + " POPS  •  " + best + " BEST");
+    text("mode", phase >= 0 ? "DISCO" : total + " POPS  •  " + best + " BEST");
     text(
       "title",
       combo >= 2
@@ -551,10 +575,12 @@ function tick() {
           ? "划过你能克制的气球"
           : fever
             ? "双倍得分 · 尽情挥手！"
-            : "10 连击或蓄满能量触发双倍 · " + energy + "/15",
+            : phase >= 0
+              ? "石头克剪刀 · 剪刀克布 · 布克石头"
+              : "换手势击破气球",
     );
     (el("bar").firstElementChild as HTMLElement).style.width =
-      (remaining / 45) * 100 + "%";
+      (remaining / duration) * 100 + "%";
     if (!remaining && t - hit >= 930) {
       finish("共爆破 " + total + " 个气球 · 最高 " + best + " 连击");
       text("title", points + " PTS");
