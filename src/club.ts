@@ -8,8 +8,9 @@ let began = -1,
   gain: GainNode | undefined,
   buffer: AudioBuffer | undefined;
 export let phase = -1;
-let previous = -1;
-const music = fetch("./club.mp3")
+let previous = -1,
+  pairPose = -1;
+const music = fetch("./club.mp3?v=2")
   .then((r) => r.arrayBuffer())
   .catch(() => null);
 export async function prepare(a: AudioContext) {
@@ -20,7 +21,7 @@ export async function prepare(a: AudioContext) {
     buffer = await a.decodeAudioData(bytes.slice(0)).catch(() => undefined);
 }
 export function volume(on: boolean) {
-  if (gain) gain.gain.value = on ? 0.59 : 0;
+  if (gain) gain.gain.value = on ? 0.73 : 0;
 }
 function stop() {
   source?.stop();
@@ -37,7 +38,7 @@ export function enter(t: number) {
   if (began >= 0) return;
   began = t;
   phase = 0;
-  previous = -1;
+  previous = pairPose = -1;
   document.body.classList.add("club");
   if (gain && buffer) {
     source = gain.context.createBufferSource();
@@ -60,42 +61,38 @@ export function schedule(t: number, start: number) {
       return false;
     }
     phase = ms / 500;
-    const current = Math.floor(phase);
+    // 120 BPM. Leave the last two seconds for finishing the final target.
+    const current = Math.min(16, Math.floor(phase / 2));
     if (previous < 0)
       for (const b of field) if (!isFinite(b.pop)) b.live = false;
-    for (
-      let beat = Math.max(previous + 1, current - 5);
-      beat <= current;
-      beat++
-    ) {
-      previous = beat;
-      // Bit masks: left, right, pair. Increase density in the last phrase.
-      const mask =
-        beat >= 28
-          ? 3
-          : [3, 2, 1, 2, 3, 1, 2, 1, 3, 2, 1, 3, 2, 1, 3, 2][beat % 16];
-      for (const lane of [1, 2]) {
-        if (!(lane & mask)) continue;
-        const b = field.find((b) => !b.live);
-        if (!b) continue;
-        Object.assign(b, {
-          live: true,
-          dj: false,
-          lane,
-          born: began + beat * 500,
-          pop: Infinity,
-          pose: Math.floor(Math.random() * 3),
-          color: pastels[Math.floor(Math.random() * 5)],
-          kickX: 0,
-          kickY: 0,
-          wobble: 0,
-          vx: 0,
-          vy: -innerHeight * 0.39,
-          power: 1,
-          angle: 0,
-          miss: -Infinity,
-        });
-      }
+    for (let cue = Math.max(previous + 1, current - 3); cue <= current; cue++) {
+      previous = cue;
+      const lane = 1 + (cue % 2);
+      // Each left-right sweep uses one pose. Change only on the next left cue.
+      if (lane === 1 || pairPose < 0)
+        pairPose =
+          pairPose < 0
+            ? Math.floor(Math.random() * 3)
+            : (pairPose + 1 + Math.floor(Math.random() * 2)) % 3;
+      const b = field.find((b) => !b.live);
+      if (!b) continue;
+      Object.assign(b, {
+        live: true,
+        dj: false,
+        lane,
+        born: began + cue * 1000,
+        pop: Infinity,
+        pose: pairPose,
+        color: pastels[Math.floor(Math.random() * 5)],
+        kickX: 0,
+        kickY: 0,
+        wobble: 0,
+        vx: 0,
+        vy: -innerHeight * 0.248,
+        power: 1,
+        angle: 0,
+        miss: -Infinity,
+      });
     }
     for (const b of field) {
       if (!b.live) continue;
@@ -104,9 +101,9 @@ export function schedule(t: number, start: number) {
         continue;
       }
       const u = (t - b.born) / 500;
-      b.r = Math.min(innerHeight * 0.081, innerWidth * 0.139);
-      b.x = innerWidth * (b.lane === 1 ? 0.29 : 0.71);
-      b.y = innerHeight * (0.965 - u * 0.203);
+      b.r = Math.min(innerHeight * 0.107, innerWidth * 0.139);
+      b.x = innerWidth * (b.lane === 1 ? 0.355 : 0.645);
+      b.y = innerHeight * (0.833 - u * 0.124);
       b.wobble = reduced ? 0 : 0.074 * Math.exp(-5 * (phase % 1));
       if (b.y < -b.r * 1.5) b.live = false;
     }
@@ -159,6 +156,8 @@ export function lights(c: CanvasRenderingContext2D) {
           0.36 +
           0.5 * Math.max(0, Math.cos(i * 0.37 - p * 3 + row)) +
           0.13 * (1 - (p % 1));
+        if (!reduced && (Math.floor(p / 2) % 2 === 0) !== (side === 1))
+          c.globalAlpha *= 0.32;
         c.fillRect(i * w * 0.016, 0, w * 0.014, h * 0.028);
       }
       c.restore();
