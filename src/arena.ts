@@ -346,7 +346,7 @@ export function draw(
       const danger = near && targetFor[near.pose] === p && d < b.r * 3;
       const squeeze =
         active && elapsed >= 0 ? Math.cos((elapsed / burstMs) * 1.9) : 0;
-      const enter = active ? Math.min(1, (t - round) / 260) : 1;
+      const enter = active && phase < 0 ? Math.min(1, (t - round) / 260) : 1;
       g.scale.setScalar(
         scale * (0.55 + 0.45 * enter + 0.14 * Math.sin(enter * Math.PI)),
       );

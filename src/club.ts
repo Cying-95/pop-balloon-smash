@@ -9,13 +9,14 @@ let began = -1,
   buffer: AudioBuffer | undefined;
 let meter: AnalyserNode | undefined;
 const spectrum = new Uint8Array(512);
-const echoes = [-Infinity, -Infinity];
+let downbeat = 0;
+const echoes: { x: number; y: number; beat: number }[] = [];
 export let bounce = 0;
 let bass = 0,
   treble = 0;
-export function accent(lane: number) {
+export function accent(lane: number, x: number, y: number) {
   if (phase >= 0 && !reduced && (lane === 1 || lane === 2))
-    echoes[lane - 1] = phase;
+    echoes.push({ x, y, beat: phase });
 }
 function rhythm() {
   if (reduced) return;
@@ -76,7 +77,7 @@ export function resetClub() {
 }
 export function enter(t: number) {
   if (began >= 0) return;
-  echoes.fill(-Infinity);
+  echoes.length = 0;
   bass = treble = bounce = 0;
   began = t;
   phase = 0;
@@ -86,7 +87,9 @@ export function enter(t: number) {
     source = gain.context.createBufferSource();
     source.buffer = buffer;
     source.connect(meter ?? gain);
-    source.start();
+    // The first kick in club.mp3 starts 45 ms into the decoded track.
+    downbeat = gain.context.currentTime + 0.045;
+    source.start(downbeat - 0.045);
   }
 }
 export function frenzy(t: number, start: number) {
@@ -102,7 +105,17 @@ export function schedule(t: number, start: number) {
       if (phase >= 0) stop();
       return false;
     }
-    phase = ms / 500;
+    // Follow the samples reaching the speakers, including device latency.
+    const a = source?.context as AudioContext | undefined;
+    if (a && a.state === "running") {
+      const stamp = a.getOutputTimestamp?.();
+      const heard =
+        stamp?.performanceTime && stamp.contextTime
+          ? stamp.contextTime + (t - stamp.performanceTime) / 1000
+          : a.currentTime - (a.outputLatency || a.baseLatency || 0);
+      if (heard < downbeat && previous < 0) return true;
+      phase = Math.max(phase, (heard - downbeat) * 2);
+    } else phase = Math.max(phase, ms / 500);
     rhythm();
     // 120 BPM. Leave the last two seconds for finishing the final target.
     const current = Math.min(16, Math.floor(phase / 2));
@@ -143,10 +156,10 @@ export function schedule(t: number, start: number) {
         if (t - b.pop > 610) b.live = false;
         continue;
       }
-      const u = (t - b.born) / 500;
+      const u = phase - (b.born - began) / 500;
       b.r = Math.min(innerHeight * 0.107, innerWidth * 0.139);
       b.x = innerWidth * (b.lane === 1 ? 0.355 : 0.645);
-      b.y = innerHeight * (0.833 - u * 0.124);
+      b.y = innerHeight * (0.82 - u * 0.124 - 0.096 * Math.min(1, u));
       b.wobble = reduced ? 0 : 0.074 * Math.exp(-5 * (phase % 1));
       if (b.y < -b.r * 1.5) b.live = false;
     }
@@ -177,103 +190,117 @@ export function schedule(t: number, start: number) {
   return false;
 }
 export function lights(c: CanvasRenderingContext2D) {
-  if (phase < 0) return;
+  if (phase < 0 || reduced) return;
   const w = innerWidth,
-    h = innerHeight,
-    p = reduced ? 0 : phase;
-  const kick = reduced ? 0 : Math.max(0, bounce);
+    h = innerHeight;
+  const r = Math.min(h * 0.107, w * 0.139);
+  const kick = Math.max(0, bounce);
   c.save();
   c.globalCompositeOperation = "lighter";
-  for (const lane of [0, 1]) {
-    const lead = reduced || Math.floor(p / 2) % 2 === lane;
-    const age = p - echoes[lane];
-    const reply = p - echoes[1 - lane] - 0.4;
+  function glow(
+    x: number,
+    y: number,
+    size: number,
+    color: string,
+    alpha: number,
+    aspect = 1,
+  ) {
     c.save();
-    c.translate(lane ? w : 0, 0);
-    c.scale(lane ? -1 : 1, 1);
-    for (let row = 0; row < 4; row++) {
-      c.save();
-      const f = (p % 1) - row * 0.055;
-      const pulse = reduced ? 0 : Math.exp(-4 * (f < 0 ? f + 1 : f));
-      const drive = Math.min(
-        1,
-        pulse * 0.82 + (row < 2 ? bass : treble) * 0.72,
-      );
-      const length = (lead ? 7 : 4) + drive * (lead ? 7 : 6);
-      const hue =
-        [26, 319, 266, 185][row] + 34 * Math.sin(p * 0.78) + row * treble * 36;
-      c.translate(0, h * (0.092 + 0.106 * row));
-      c.rotate(
-        (0.45 - row * 0.085 + kick * 0.055) * Math.min(1, (h * 1.8) / w),
-      );
-      const step = w * 0.014,
-        height = h * (0.018 + 0.014 * drive);
-      c.fillStyle = "hsl(" + hue + " 98% 58%)";
-      // One soft halo per strip, followed by crisp LED segments.
-      c.shadowColor = c.fillStyle;
-      c.shadowBlur = 16;
-      c.globalAlpha = 0.32;
-      c.fillRect(0, -height * 0.48, length * step, height);
-      c.shadowBlur = 0;
-      for (let i = 0; i < 15; i++) {
-        const lit = Math.min(1, Math.max(0, length - i));
-        c.globalAlpha = 0.08 + lit * (lead ? 0.78 : 0.48);
-        c.fillRect(i * step, -height / 2, step * 0.87, height);
-        const wave = (time: number) =>
-          time < 0
-            ? 0
-            : Math.max(0, 1 - Math.abs(time * 23 - row * 1.7 - (14 - i)) / 4);
-        const shine = Math.max(
-          wave(age),
-          wave(reply) * 0.68,
-          lit * drive * 0.48,
-        );
-        if (shine > 0) {
-          c.save();
-          c.fillStyle = "#fff5ea";
-          c.globalAlpha = shine;
-          c.fillRect(i * step, -height * 0.37, step * 0.87, height * 0.74);
-          c.restore();
-        }
-      }
-      c.restore();
-    }
-    // A hit sends a curved ripple across the dance floor.
-    if (age < 1.4) {
-      const u = age / 1.4;
-      c.strokeStyle = "#ffbfea";
-      c.lineWidth = 4 * (1 - u);
-      c.globalAlpha = (1 - u) ** 2 * 0.84;
-      c.beginPath();
-      c.ellipse(
-        w * 0.355,
-        h * 0.91,
-        w * (0.025 + 0.36 * u),
-        h * (0.015 + 0.096 * u),
-        0,
-        0,
-        Math.PI * 2,
-      );
-      c.stroke();
-    }
+    c.translate(x, y);
+    c.scale(1, aspect);
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, size);
+    g.addColorStop(0, color);
+    g.addColorStop(1, "transparent");
+    c.globalAlpha = Math.min(1, alpha);
+    c.fillStyle = g;
+    c.fillRect(-size, -size, size * 2, size * 2);
     c.restore();
   }
-  c.globalAlpha = 0.105 * kick;
-  c.fillStyle = "#ff70cd";
-  c.fillRect(0, h * 0.825, w, h * 0.175);
-  if (!reduced) {
-    // Moving mirror facets catch the upbeat.
-    for (let i = 0; i < 7; i++) {
-      const a = p * 0.43 + i * 2.4;
-      const x = w * (0.5 + 0.093 * Math.sin(a)),
-        y = h * (0.025 + (0.115 * ((i * 3) % 7)) / 7);
-      const r = h * (0.006 + 0.012 * treble + 0.009 * kick);
-      c.globalAlpha = 0.72 * Math.max(0, Math.cos(a * 3));
-      c.fillStyle = "#fff";
-      c.beginPath();
-      c.ellipse(x, y, r, r * 0.09, 0, 0, Math.PI * 2);
-      c.ellipse(x, y, r * 0.09, r, 0, 0, Math.PI * 2);
-      c.fill();
+  function ring(
+    x: number,
+    y: number,
+    size: number,
+    color: string,
+    alpha: number,
+  ) {
+    c.strokeStyle = color;
+    c.globalAlpha = alpha;
+    c.lineWidth = Math.max(1, r * 0.052 * alpha);
+    c.beginPath();
+    c.arc(x, y, size, 0, Math.PI * 2);
+    c.stroke();
+  }
+  // Each beam follows its balloon. Preview the next lane on the pickup.
+  const next = Math.floor(phase / 2) + 1;
+  for (let i = Math.max(0, next - 4); i <= Math.min(16, next); i++) {
+    const age = phase - 2 * i;
+    if (age < -0.42) continue;
+    const b = field.find((b) => b.live && b.born === began + i * 1000);
+    if (age >= 0 && (!b || isFinite(b.pop))) continue;
+    const x = w * (i % 2 ? 0.645 : 0.355),
+      y = age < 0 ? h * 0.82 : b!.y;
+    if (y < r) continue;
+    const drive = age < 0 ? (1 + age / 0.42) ** 2 : age < 2 ? 1 : 0.23;
+    const color = i % 2 ? "#68deff" : "#ff72ce";
+    const lamp = w * (i % 2 ? 0.85 : 0.15) + w * 0.05 * Math.sin(phase * 1.57);
+    c.save();
+    c.translate(lamp, 0);
+    c.rotate(Math.atan2(lamp - x, y));
+    const len = Math.hypot(x - lamp, y),
+      width = r * (1.25 + 0.28 * kick);
+    const g = c.createLinearGradient(-width, 0, width, 0);
+    g.addColorStop(0, "transparent");
+    g.addColorStop(0.5, color);
+    g.addColorStop(1, "transparent");
+    c.fillStyle = g;
+    c.globalAlpha = drive * (0.15 + 0.19 * kick);
+    c.beginPath();
+    c.moveTo(-6, 0);
+    c.lineTo(6, 0);
+    c.lineTo(width, len);
+    c.lineTo(-width, len);
+    c.fill();
+    c.restore();
+    glow(lamp, 0, r, color, drive * (0.5 + kick));
+    glow(x, h * 0.91, r * 2.5, color, drive * (0.48 + 0.48 * kick), 0.21);
+    glow(x, y, r * 1.9, color, drive * (0.12 + 0.16 * kick));
+    if (age >= 0 && age < 2)
+      ring(
+        x,
+        y,
+        r * (1.16 + 0.46 * (age % 1)),
+        color,
+        0.72 * (1 - (age % 1)) ** 3,
+      );
+  }
+  glow(
+    w * 0.5,
+    h * 0.065,
+    h * 0.22,
+    "#ffbaff",
+    0.1 + 0.25 * treble + 0.28 * kick,
+  );
+  while (echoes.length && phase - echoes[0].beat >= 1) echoes.shift();
+  for (const { x, y, beat } of echoes) {
+    const u = phase - beat,
+      fade = (1 - u) ** 2,
+      spread = 1 - fade;
+    glow(x, y, r * 1.7, "#fff0aa", Math.exp(-10 * u));
+    glow(x, y - r * spread, r * 0.43, "#ffac49", fade * 0.8, 3);
+    ring(x, y, r * (0.55 + 1.38 * spread), "#ff80db", fade);
+    ring(x, y, r * (0.32 + 1.24 * spread), "#fff6bb", fade);
+    for (let j = 0; j < 9; j++) {
+      const a = j * 2.4 + beat,
+        d = r * (0.5 + spread * (1 + (j % 3) * 0.44));
+      c.save();
+      c.translate(x + d * Math.cos(a), y + d * Math.sin(a) - r * u * 0.6);
+      c.rotate(a + u * 2);
+      c.globalAlpha = fade;
+      c.fillStyle = "#fff4bc";
+      const s = r * 0.18 * (1 - u);
+      c.fillRect(-s, -s * 0.14, s * 2, s * 0.28);
+      c.fillRect(-s * 0.14, -s, s * 0.28, s * 2);
+      c.restore();
     }
   }
   c.restore();
