@@ -3,6 +3,7 @@ import {
   duration,
   volume,
   prepare,
+  playKick,
   enter,
   schedule,
   accent,
@@ -235,6 +236,7 @@ function pop(
     pitch = 1 + Math.min(combo - 1, 9) * 0.059,
     burst = t + burstMs / 1000;
 
+  if (!dirty && playKick(burst, (big ? 1 : 0.82) / Math.sqrt(1 + i))) return;
   const sample = getNoise(a);
   const output = (
     node: AudioScheduledSourceNode,
@@ -257,18 +259,6 @@ function pop(
   thump.buffer = sample;
   thump.playbackRate.value = dirty ? 0.32 : 0.75;
   output(thump, burst, 0.13, dirty ? 0.24 : 0.094);
-  if (phase >= 0 && !dirty) {
-    // A tight double clap and a short glass sparkle on rupture.
-    for (const offset of [0, 0.019]) {
-      const clap = a.createBufferSource();
-      clap.buffer = sample;
-      clap.playbackRate.value = offset ? 1.45 : 1.85;
-      output(clap, burst + offset, offset ? 0.085 : 0.15, 0.083);
-    }
-    const ping = a.createOscillator();
-    ping.frequency.value = 1540 * pitch;
-    output(ping, burst + 0.013, 0.057, 0.19);
-  }
   function bend(
     at: number,
     from: number,

@@ -115,11 +115,33 @@ export async function prepare(a: AudioContext) {
     meter.minDecibels = -75;
     meter.maxDecibels = -6;
     meter.connect(gain);
-    gain.connect(a.destination);
+    // Limit the combined kick and backing track on coincident downbeats.
+    const guard = a.createDynamicsCompressor();
+    guard.threshold.value = -2;
+    guard.knee.value = 1;
+    guard.ratio.value = 18;
+    guard.attack.value = 0.001;
+    guard.release.value = 0.08;
+    gain.connect(guard).connect(a.destination);
   }
   const bytes = await music;
   if (bytes && !buffer)
     buffer = await a.decodeAudioData(bytes.slice(0)).catch(() => undefined);
+}
+// Reuse the opening kick, ending before the first offbeat.
+export function playKick(when: number, strength: number) {
+  if (!buffer || !gain || phase < 0) return false;
+  const a = gain.context;
+  const kick = a.createBufferSource();
+  kick.buffer = buffer;
+  const envelope = a.createGain();
+  envelope.gain.setValueAtTime(0, when);
+  envelope.gain.linearRampToValueAtTime(strength, when + 0.002);
+  envelope.gain.setValueAtTime(strength, when + 0.073);
+  envelope.gain.exponentialRampToValueAtTime(0.0001, when + 0.174);
+  kick.connect(envelope).connect(gain);
+  kick.start(when, 0.034, 0.175);
+  return true;
 }
 export function volume(on: boolean) {
   if (gain) gain.gain.value = on ? 0.98 : 0;
