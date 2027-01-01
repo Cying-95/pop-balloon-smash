@@ -1,4 +1,4 @@
-import { phase, bounce } from "./club";
+import { phase, bounce, cueAge } from "./club";
 import { burstMs, reduced } from "./impact";
 import * as T from "three";
 const canvas = document.querySelector("canvas")!;
@@ -361,8 +361,11 @@ export function draw(
         0.13 * Math.sin(t * 0.002 + i) + wobble * Math.cos(t * 0.022);
       if (phase >= 0 && !reduced) {
         g.rotation.z += 0.14 * Math.sin(phase * Math.PI);
-        g.scale.y *= 1 - 0.135 * bounce;
-        g.scale.x *= 1 + 0.095 * bounce;
+        const age = cueAge(b.born);
+        const spring = age < 1 ? Math.exp(-3.9 * age) * Math.cos(12 * age) : 0;
+        const squashBeat = 0.11 * bounce + 0.27 * spring;
+        g.scale.y *= 1 - squashBeat;
+        g.scale.x *= 1 + 0.8 * squashBeat;
       }
       eyes.forEach((e, k) => {
         e.position.x = (k ? 1 : -1) * 0.294 + (dx / d) * 0.067;

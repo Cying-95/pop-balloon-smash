@@ -254,6 +254,13 @@ footer {
   top: 28%;
   font-size: min(6vw, 5.6vh);
 }
+#rig {
+  display: none;
+}
+.club #rig {
+  display: block;
+  background: #270725 url(/club.png) center/100% 100% no-repeat;
+}
 body.club {
   background: #270725 url(/club.png) center/100% 100% no-repeat;
   color: white;

@@ -9,6 +9,66 @@ let began = -1,
   buffer: AudioBuffer | undefined;
 let meter: AnalyserNode | undefined;
 const spectrum = new Uint8Array(512);
+const beatMs = 60000 / 144;
+const lastCue = 19;
+export function cueAge(born: number) {
+  return Math.max(0, phase - (born - began) / beatMs);
+}
+let rig: HTMLCanvasElement | undefined;
+function sweep() {
+  if (reduced) return;
+  if (!rig) {
+    rig = document.createElement("canvas");
+    rig.id = "rig";
+    document.body.prepend(rig);
+  }
+  const w = Math.min(960, innerWidth),
+    h = Math.round((w * innerHeight) / innerWidth);
+  if (rig.width !== w || rig.height !== h) {
+    rig.width = w;
+    rig.height = h;
+  }
+  const c = rig.getContext("2d")!;
+  c.clearRect(0, 0, w, h);
+  const f = phase % 2,
+    hit = Math.exp(-6 * f);
+  const dx = 0.0028 * hit * Math.sin(39 * f),
+    dy = 0.004 * hit * Math.cos(32 * f);
+  rig.style.transform = `translate(${100 * dx}%,${100 * dy}%) scale(${1.002 + 0.026 * hit})`;
+  c.globalCompositeOperation = "lighter";
+  for (let j = 0; j < 4; j++) {
+    const x = w * (0.095 + j * 0.27);
+    const end = w * (0.5 + 0.45 * Math.sin((phase * Math.PI) / 3 + j * 1.83));
+    const hue =
+      (310 +
+        j * 79 +
+        phase * 23 +
+        23 * (1 - hit) +
+        23 * Math.floor(phase / 2)) %
+      360;
+    const length = Math.hypot(end - x, h);
+    c.save();
+    c.translate(x, 0);
+    c.rotate(Math.atan2(x - end, h));
+    for (const halo of [true, false]) {
+      const width = h * (halo ? 0.14 : 0.045) * (1 + 0.2 * hit);
+      const g = c.createLinearGradient(-width, 0, width, 0);
+      g.addColorStop(0, "transparent");
+      g.addColorStop(0.5, `hsl(${hue} 100% ${halo ? 55 : 78}%)`);
+      g.addColorStop(1, "transparent");
+      c.globalAlpha = (halo ? 0.27 : 0.49) + 0.16 * hit;
+      c.fillStyle = g;
+      c.beginPath();
+      c.moveTo(-width * 0.42, 0);
+      c.lineTo(width * 0.42, 0);
+      c.lineTo(width, length);
+      c.lineTo(-width, length);
+      c.fill();
+    }
+    c.restore();
+  }
+}
+
 let downbeat = 0;
 const echoes: { x: number; y: number; beat: number }[] = [];
 export let bounce = 0;
@@ -43,7 +103,7 @@ function rhythm() {
 export let phase = -1;
 let previous = -1,
   pairPose = -1;
-const music = fetch("./club.mp3?v=2")
+const music = fetch("./club.mp3?v=3")
   .then((r) => r.arrayBuffer())
   .catch(() => null);
 export async function prepare(a: AudioContext) {
@@ -87,9 +147,9 @@ export function enter(t: number) {
     source = gain.context.createBufferSource();
     source.buffer = buffer;
     source.connect(meter ?? gain);
-    // The first kick in club.mp3 starts 45 ms into the decoded track.
-    downbeat = gain.context.currentTime + 0.045;
-    source.start(downbeat - 0.045);
+    // The first kick in club.mp3 starts 40 ms into the decoded track.
+    downbeat = gain.context.currentTime + 0.04;
+    source.start(downbeat - 0.04);
   }
 }
 export function frenzy(t: number, start: number) {
@@ -114,11 +174,11 @@ export function schedule(t: number, start: number) {
           ? stamp.contextTime + (t - stamp.performanceTime) / 1000
           : a.currentTime - (a.outputLatency || a.baseLatency || 0);
       if (heard < downbeat && previous < 0) return true;
-      phase = Math.max(phase, (heard - downbeat) * 2);
-    } else phase = Math.max(phase, ms / 500);
+      phase = Math.max(phase, ((heard - downbeat) * 1000) / beatMs);
+    } else phase = Math.max(phase, ms / beatMs);
     rhythm();
-    // 120 BPM. Leave the last two seconds for finishing the final target.
-    const current = Math.min(16, Math.floor(phase / 2));
+    sweep();
+    const current = Math.min(lastCue, Math.floor(phase / 2));
     if (previous < 0)
       for (const b of field) if (!isFinite(b.pop)) b.live = false;
     for (let cue = Math.max(previous + 1, current - 3); cue <= current; cue++) {
@@ -136,7 +196,7 @@ export function schedule(t: number, start: number) {
         live: true,
         dj: false,
         lane,
-        born: began + cue * 1000,
+        born: began + cue * 2 * beatMs,
         pop: Infinity,
         pose: pairPose,
         color: pastels[Math.floor(Math.random() * 5)],
@@ -156,10 +216,14 @@ export function schedule(t: number, start: number) {
         if (t - b.pop > 610) b.live = false;
         continue;
       }
-      const u = phase - (b.born - began) / 500;
+      const u = cueAge(b.born);
       b.r = Math.min(innerHeight * 0.107, innerWidth * 0.139);
       b.x = innerWidth * (b.lane === 1 ? 0.355 : 0.645);
-      b.y = innerHeight * (0.82 - u * 0.124 - 0.096 * Math.min(1, u));
+      const launch = Math.min(1, u / 0.52);
+      const rise = reduced
+        ? Math.min(1, u)
+        : launch * launch * (3 - 2 * launch);
+      b.y = innerHeight * (0.89 - u * 0.108 - 0.182 * rise);
       b.wobble = reduced ? 0 : 0.074 * Math.exp(-5 * (phase % 1));
       if (b.y < -b.r * 1.5) b.live = false;
     }
@@ -232,36 +296,16 @@ export function lights(c: CanvasRenderingContext2D) {
   }
   // Each beam follows its balloon. Preview the next lane on the pickup.
   const next = Math.floor(phase / 2) + 1;
-  for (let i = Math.max(0, next - 4); i <= Math.min(16, next); i++) {
+  for (let i = Math.max(0, next - 4); i <= Math.min(lastCue, next); i++) {
     const age = phase - 2 * i;
     if (age < -0.42) continue;
-    const b = field.find((b) => b.live && b.born === began + i * 1000);
+    const b = field.find((b) => b.live && b.born === began + i * 2 * beatMs);
     if (age >= 0 && (!b || isFinite(b.pop))) continue;
     const x = w * (i % 2 ? 0.645 : 0.355),
-      y = age < 0 ? h * 0.82 : b!.y;
+      y = age < 0 ? h * 0.89 : b!.y;
     if (y < r) continue;
     const drive = age < 0 ? (1 + age / 0.42) ** 2 : age < 2 ? 1 : 0.23;
     const color = i % 2 ? "#68deff" : "#ff72ce";
-    const lamp = w * (i % 2 ? 0.85 : 0.15) + w * 0.05 * Math.sin(phase * 1.57);
-    c.save();
-    c.translate(lamp, 0);
-    c.rotate(Math.atan2(lamp - x, y));
-    const len = Math.hypot(x - lamp, y),
-      width = r * (1.25 + 0.28 * kick);
-    const g = c.createLinearGradient(-width, 0, width, 0);
-    g.addColorStop(0, "transparent");
-    g.addColorStop(0.5, color);
-    g.addColorStop(1, "transparent");
-    c.fillStyle = g;
-    c.globalAlpha = drive * (0.15 + 0.19 * kick);
-    c.beginPath();
-    c.moveTo(-6, 0);
-    c.lineTo(6, 0);
-    c.lineTo(width, len);
-    c.lineTo(-width, len);
-    c.fill();
-    c.restore();
-    glow(lamp, 0, r, color, drive * (0.5 + kick));
     glow(x, h * 0.91, r * 2.5, color, drive * (0.48 + 0.48 * kick), 0.21);
     glow(x, y, r * 1.9, color, drive * (0.12 + 0.16 * kick));
     if (age >= 0 && age < 2)
