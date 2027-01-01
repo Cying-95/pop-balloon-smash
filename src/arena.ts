@@ -1,4 +1,4 @@
-import { phase } from "./club";
+import { phase, bounce } from "./club";
 import { burstMs, reduced } from "./impact";
 import * as T from "three";
 const canvas = document.querySelector("canvas")!;
@@ -361,7 +361,8 @@ export function draw(
         0.13 * Math.sin(t * 0.002 + i) + wobble * Math.cos(t * 0.022);
       if (phase >= 0 && !reduced) {
         g.rotation.z += 0.14 * Math.sin(phase * Math.PI);
-        g.scale.y *= 1 - 0.09 * Math.exp(-6 * (phase % 1));
+        g.scale.y *= 1 - 0.135 * bounce;
+        g.scale.x *= 1 + 0.095 * bounce;
       }
       eyes.forEach((e, k) => {
         e.position.x = (k ? 1 : -1) * 0.294 + (dx / d) * 0.067;

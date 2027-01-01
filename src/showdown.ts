@@ -5,6 +5,7 @@ import {
   prepare,
   enter,
   schedule,
+  accent,
   lights,
   phase,
   resetClub,
@@ -539,6 +540,7 @@ function tick() {
     for (const e of effects)
       if (!e.fired && t >= e.time + burstMs) {
         e.fired = true;
+        accent(e.lane);
         if (!reduced) ripple(e);
       }
     if (remaining > 0 && !schedule(t, start)) flow(t, t < freeze, fever);
