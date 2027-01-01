@@ -298,3 +298,39 @@ body.club {
   top: 43%;
   font-size: min(4vw, 5vh);
 }
+body.matrix {
+  background: radial-gradient(
+    ellipse at 50% 80%,
+    #074339,
+    #011812 55%,
+    #000906
+  );
+  color: #dffff0;
+}
+.matrix header,
+.matrix #hint {
+  color: #deffed;
+  text-shadow: 0 0 9px #009768;
+}
+.matrix b {
+  background: #001f19;
+  box-shadow: none;
+}
+.matrix #bar {
+  display: none;
+}
+.matrix section {
+  top: 11%;
+}
+.matrix #mode {
+  display: block;
+  font: 700 min(4vw, 4vh) monospace;
+  letter-spacing: 0.25em;
+  color: #70ffb6;
+  text-shadow: 0 0 15px #00f98c;
+}
+.matrix h1 {
+  color: white;
+  filter: drop-shadow(0 0 9px #04ff96);
+  -webkit-text-stroke: 0;
+}

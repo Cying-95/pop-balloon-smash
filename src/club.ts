@@ -1,7 +1,10 @@
+import { matrixDemo, matrix, setMatrix, volley } from "./matrix";
 import { field, cocoa, pastels } from "./flow";
 import { reduced } from "./impact";
-export const demo = new URLSearchParams(location.search).has("disco");
+export const demo =
+  matrixDemo || new URLSearchParams(location.search).has("disco");
 export const duration = demo ? 18 : 60;
+let shadesFirst = Math.random() < 0.5;
 let began = -1,
   nextDJ = 15000,
   source: AudioBufferSourceNode | undefined,
@@ -150,18 +153,24 @@ function stop() {
   source?.stop();
   source = undefined;
   phase = -1;
+  if (matrix) setMatrix(false);
   document.body.classList.remove("club");
 }
 export function resetClub() {
   stop();
   began = -1;
   nextDJ = 15000;
+  shadesFirst = Math.random() < 0.5;
 }
-export function enter(t: number) {
+export function enter(t: number, useMatrix = matrixDemo) {
   if (began >= 0) return;
   echoes.length = 0;
   bass = treble = bounce = 0;
   began = t;
+  if (useMatrix) {
+    setMatrix(true);
+    return;
+  }
   phase = 0;
   previous = lastPose = -1;
   document.body.classList.add("club");
@@ -184,8 +193,12 @@ export function schedule(t: number, start: number) {
   if (began >= 0) {
     const ms = t - began;
     if (ms >= 18000) {
-      if (phase >= 0) stop();
+      if (phase >= 0 || matrix) stop();
       return false;
+    }
+    if (matrix) {
+      volley(t, ms);
+      return true;
     }
     // Follow the samples reaching the speakers, including device latency.
     const a = source?.context as AudioContext | undefined;
@@ -215,6 +228,7 @@ export function schedule(t: number, start: number) {
       Object.assign(b, {
         live: true,
         dj: false,
+        shades: false,
         lane,
         born: began + cue * 2 * beatMs,
         pop: Infinity,
@@ -266,6 +280,8 @@ export function schedule(t: number, start: number) {
     );
     if (b) {
       b.dj = true;
+      b.shades = shadesFirst;
+      shadesFirst = !shadesFirst;
       b.r *= 1.22;
       b.vy = -innerHeight * 0.105;
       nextDJ = age + 10500;

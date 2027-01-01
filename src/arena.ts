@@ -232,7 +232,23 @@ function balloon(color: string, pose: number) {
     ball(headphones, "#b251ef", side * 1.04, 0, 0, 0.16, 0.42, 0.32);
     ball(headphones, "#ffd679", side * 1.13, 0, 0, 0.086, 0.35, 0.29);
   }
-  return { g, eyes, skin, headphones };
+  const shades = group(g, 0, -0.3, 0.72);
+  ball(shades, "#101524", 0, 0.06, 0, 0.65, 0.033, 0.034);
+  for (const side of [-1, 1]) {
+    ball(shades, "#061220", side * 0.29, 0, 0, 0.276, 0.172, 0.064);
+    ball(
+      shades,
+      "#5afaca",
+      side * 0.29 - 0.06,
+      0.034,
+      0.065,
+      0.022,
+      0.085,
+      0.012,
+      -0.56,
+    );
+  }
+  return { g, eyes, skin, headphones, shades };
 }
 import { cocoa, targetFor, field, hands } from "./flow";
 for (const color of [...colors, cocoa])
@@ -326,10 +342,11 @@ export function draw(
       : -height * 0.047 + Math.sin(t * 0.0026 + i * 4) * scale * 0.115;
     const main = i % 2 === 0;
     const round = b.born;
-    variants.forEach(({ g, eyes, skin, headphones }, j) => {
+    variants.forEach(({ g, eyes, skin, headphones, shades }, j) => {
       g.visible = visible && j === p && !burst;
       if (!g.visible) return;
-      headphones.visible = active && b.dj;
+      headphones.visible = active && b.dj && !b.shades;
+      shades.visible = active && b.dj && b.shades;
       const tint = active ? b.color : colors[[0, 4, 2][j]];
       skin.color.set(tint);
       skin.emissive.copy(skin.color);

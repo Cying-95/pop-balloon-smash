@@ -1,3 +1,4 @@
+import { matrixDemo, matrix, shot, tracers } from "./matrix";
 import {
   demo,
   duration,
@@ -130,6 +131,7 @@ function paint(t: number) {
     ctx.restore();
   }
   lights(ctx);
+  if (matrix) tracers(ctx, t);
   paintMess(ctx, t);
   ctx.lineCap = "round";
   for (const h of hands) {
@@ -170,7 +172,7 @@ function paint(t: number) {
     ctx.shadowBlur = 0;
     ctx.textAlign = "center";
     ctx.font = "bold 16px system-ui";
-    ctx.fillStyle = phase >= 0 ? "white" : "#19284a";
+    ctx.fillStyle = matrix || phase >= 0 ? "white" : "#19284a";
     ctx.fillText(
       h.pose < 0 ? "?" : names[h.pose] + " → " + names[targetFor[h.pose]],
       h.x,
@@ -270,6 +272,12 @@ function pop(
     o.frequency.setValueAtTime(from, at);
     o.frequency.exponentialRampToValueAtTime(to, at + duration * 0.57);
     output(o, at, volume, duration);
+  }
+  if (matrix) {
+    bend(t, 1750, 95, 0.2, 0.17);
+    bend(burst, 140, 33, 0.48, 0.49);
+    bend(burst + 0.105, 920, 165, 0.095, 0.34);
+    return;
   }
   if (shape === 0) bend(t, 156, 39, 0.43, 0.32);
   if (shape === 1) {
@@ -471,7 +479,7 @@ function track(t: number) {
       total++;
       best = Math.max(best, combo);
       const hot = frenzy(t, start);
-      if (b.dj) enter(t);
+      if (b.dj) enter(t, b.shades);
       if (h.count >= 2)
         shout("×" + h.count + " " + ["SMASH!", "SQUISH!", "SLICE!"][shape], t);
       else if (combo === 3 || combo === 6)
@@ -512,7 +520,7 @@ function track(t: number) {
   }
 }
 text("clock", demo ? "00:18" : "01:00");
-if (demo) text("cam", "试玩 DISCO");
+if (demo) text("cam", matrixDemo ? "试玩 MATRIX" : "试玩 DISCO");
 el("cam").onclick = begin;
 el("reset").onclick = () => {
   finish();
@@ -542,6 +550,7 @@ function tick() {
     for (const e of effects)
       if (!e.fired && t >= e.time + burstMs) {
         e.fired = true;
+        if (matrix) shot(e.x,e.y,t,e.angle);
         accent(e.lane, e.x, e.y);
         if (!reduced) ripple(e);
       }
@@ -562,7 +571,14 @@ function tick() {
     );
     text("score", points + " PTS");
     if (t - hit > 1550) combo = 0;
-    text("mode", phase >= 0 ? "DISCO" : total + " POPS  •  " + best + " BEST");
+    text(
+      "mode",
+      matrix
+        ? "BULLET TIME"
+        : phase >= 0
+          ? "DISCO"
+          : total + " POPS  •  " + best + " BEST",
+    );
     text(
       "title",
       combo >= 2
