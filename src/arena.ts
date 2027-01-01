@@ -1,3 +1,4 @@
+import { matrix, responses, resisted } from "./matrix";
 import { phase, bounce, cueAge } from "./club";
 import { burstMs, reduced } from "./impact";
 import * as T from "three";
@@ -132,6 +133,25 @@ function balloon(color: string, pose: number) {
     emissive: color,
     emissiveIntensity: 0.16,
   });
+  // Deform all palm and finger meshes in the same orthographic view space.
+  const dent = new T.Vector4();
+  skin.onBeforeCompile = (shader) => {
+    shader.uniforms.dent = { value: dent };
+    shader.vertexShader =
+      "uniform vec4 dent;\n" +
+      shader.vertexShader.replace(
+        "#include <project_vertex>",
+        `
+      #include <project_vertex>
+      if(dent.w>0.0){
+        vec2 axis=vec2(cos(dent.z),sin(dent.z));
+        vec2 offset=(mvPosition.xy-dent.xy)/dent.w;
+        float weight=exp(-dot(offset,offset)*2.6);
+        mvPosition.xy-=axis*dent.w*.38*weight;
+        gl_Position=projectionMatrix*mvPosition;
+      }`,
+      );
+  };
   function puff(
     x: number,
     y: number,
@@ -207,6 +227,8 @@ function balloon(color: string, pose: number) {
       new T.Mesh(new T.TubeGeometry(smile, 12, 0.025, 8, false), mats.get(ink)),
     );
   }
+  const mouth = g.children[g.children.length - 1];
+  const gasp = ball(g, ink, 0, -0.52, 0.68, 0.094, 0.136, 0.035);
   const tie = new T.Mesh(new T.ConeGeometry(0.125, 0.19, 16), skin);
   tie.position.y = -1.09;
   g.add(tie);
@@ -248,7 +270,7 @@ function balloon(color: string, pose: number) {
       -0.56,
     );
   }
-  return { g, eyes, skin, headphones, shades };
+  return { g, eyes, skin, headphones, shades, dent, mouth, gasp };
 }
 import { cocoa, targetFor, field, hands } from "./flow";
 for (const color of [...colors, cocoa])
@@ -342,64 +364,90 @@ export function draw(
       : -height * 0.047 + Math.sin(t * 0.0026 + i * 4) * scale * 0.115;
     const main = i % 2 === 0;
     const round = b.born;
-    variants.forEach(({ g, eyes, skin, headphones, shades }, j) => {
-      g.visible = visible && j === p && !burst;
-      if (!g.visible) return;
-      headphones.visible = active && b.dj && !b.shades;
-      shades.visible = active && b.dj && b.shades;
-      const tint = active ? b.color : colors[[0, 4, 2][j]];
-      skin.color.set(tint);
-      skin.emissive.copy(skin.color);
-      g.position.set(x, y, main ? 0 : -1);
-      const near = hands
-        .filter((h) => active && t - h.seen < 175)
-        .sort(
-          (a, c) =>
-            Math.hypot(a.x - b.x, a.y - b.y) - Math.hypot(c.x - b.x, c.y - b.y),
-        )[0];
-      const dx = near ? near.x - b.x : 0,
-        dy = near ? near.y - b.y : 0,
-        d = Math.hypot(dx, dy) || 1;
-      const danger = near && targetFor[near.pose] === p && d < b.r * 3;
-      const squeeze =
-        active && elapsed >= 0 ? Math.cos((elapsed / burstMs) * 1.9) : 0;
-      const enter = active && phase < 0 ? Math.min(1, (t - round) / 260) : 1;
-      g.scale.setScalar(
-        scale * (0.55 + 0.45 * enter + 0.14 * Math.sin(enter * Math.PI)),
-      );
-      const wobble = active && !reduced ? b.wobble : 0;
-      const squash = wobble * Math.sin(t * 0.029 + i) - (1 - enter) * 0.2;
-      skin.emissiveIntensity = 0.16 + Math.max(0, squeeze) * 0.53;
-      g.scale.y *= 1 - (p === 0 ? 0.52 : 0.33) * squeeze - squash;
-      g.scale.x *= 1 + (p === 0 ? 0.41 : 0.19) * squeeze + squash;
-      if (active && b.color === cocoa && elapsed >= 0)
-        g.scale.multiplyScalar(1.27);
-      g.rotation.z =
-        0.13 * Math.sin(t * 0.002 + i) + wobble * Math.cos(t * 0.022);
-      if (phase >= 0 && !reduced) {
-        g.rotation.z += 0.14 * Math.sin(phase * Math.PI);
-        const age = cueAge(b.born);
-        const spring = age < 1 ? Math.exp(-3.9 * age) * Math.cos(12 * age) : 0;
-        const squashBeat = 0.11 * bounce + 0.27 * spring;
-        g.scale.y *= 1 - squashBeat;
-        g.scale.x *= 1 + 0.8 * squashBeat;
-      }
-      eyes.forEach((e, k) => {
-        e.position.x = (k ? 1 : -1) * 0.294 + (dx / d) * 0.067;
-        e.position.y = -0.345 - (dy / d) * 0.059;
-        e.scale.x = 1.17;
-        e.scale.y =
-          elapsed >= 0 ||
-          (t + 800 * i) % 3500 < 120 ||
-          (active && t - b.miss < 200)
-            ? 0.14
-            : danger || wobble > 0.17
-              ? 1.56
-              : 1.12;
-        e.rotation.z =
-          (k ? 1 : -1) * (tint === cocoa ? 0.34 : elapsed >= 0 ? 0.57 : 0);
-      });
-    });
+    variants.forEach(
+      ({ g, eyes, skin, headphones, shades, dent, mouth, gasp }, j) => {
+        g.visible = visible && j === p && !burst;
+        if (!g.visible) return;
+        headphones.visible = active && b.dj && !b.shades;
+        shades.visible = active && b.dj && b.shades;
+        const tint = active ? b.color : colors[[0, 4, 2][j]];
+        skin.color.set(tint);
+        skin.emissive.copy(skin.color);
+        g.position.set(x, y, main ? 0 : -1);
+        const near = hands
+          .filter((h) => active && t - h.seen < 175)
+          .sort(
+            (a, c) =>
+              Math.hypot(a.x - b.x, a.y - b.y) -
+              Math.hypot(c.x - b.x, c.y - b.y),
+          )[0];
+        const dx = near ? near.x - b.x : 0,
+          dy = near ? near.y - b.y : 0,
+          d = Math.hypot(dx, dy) || 1;
+        const danger = near && targetFor[near.pose] === p && d < b.r * 3;
+        const squeeze =
+          active && elapsed >= 0 ? Math.cos((elapsed / burstMs) * 1.9) : 0;
+        const enter = active && phase < 0 ? Math.min(1, (t - round) / 260) : 1;
+        g.scale.setScalar(
+          scale * (0.55 + 0.45 * enter + 0.14 * Math.sin(enter * Math.PI)),
+        );
+        const wobble = active && !reduced ? b.wobble : 0;
+        const squash = wobble * Math.sin(t * 0.029 + i) - (1 - enter) * 0.2;
+        skin.emissiveIntensity = 0.16 + Math.max(0, squeeze) * 0.53;
+        g.scale.y *= 1 - (p === 0 ? 0.52 : 0.33) * squeeze - squash;
+        g.scale.x *= 1 + (p === 0 ? 0.41 : 0.19) * squeeze + squash;
+        if (active && b.color === cocoa && elapsed >= 0)
+          g.scale.multiplyScalar(1.27);
+        g.rotation.z =
+          0.13 * Math.sin(t * 0.002 + i) + wobble * Math.cos(t * 0.022);
+        if (phase >= 0 && !reduced) {
+          g.rotation.z += 0.14 * Math.sin(phase * Math.PI);
+          const age = cueAge(b.born);
+          const spring =
+            age < 1 ? Math.exp(-3.9 * age) * Math.cos(12 * age) : 0;
+          const squashBeat = 0.11 * bounce + 0.27 * spring;
+          g.scale.y *= 1 - squashBeat;
+          g.scale.x *= 1 + 0.8 * squashBeat;
+        }
+        const response = matrix ? responses.get(b) : undefined;
+        const fear = response?.amount ?? 0;
+        const alarm = response?.scared ? fear : 0;
+        mouth.visible = alarm < 0.4;
+        gasp.visible = !mouth.visible;
+        gasp.scale.y = 0.08 + 0.12 * alarm;
+        dent.w = 0;
+        if (response && fear > 0.01 && !reduced) {
+          dent.set(
+            x - camera.position.x + 0.86 * scale * response.x,
+            y - camera.position.y - 0.86 * scale * response.y,
+            Math.atan2(-response.y, response.x),
+            scale * Math.sqrt(fear),
+          );
+          g.rotation.z += response.x * fear * 0.24;
+        }
+        eyes.forEach((e, k) => {
+          e.position.x = (k ? 1 : -1) * 0.294 + (dx / d) * 0.067;
+          e.position.y = -0.345 - (dy / d) * 0.059;
+          e.scale.x = 1.17;
+          e.scale.y =
+            elapsed >= 0 ||
+            (t + 800 * i) % 3500 < 120 ||
+            (active && t - b.miss < 200)
+              ? 0.14
+              : danger || wobble > 0.17
+                ? 1.56
+                : 1.12;
+          if (fear > 0 && elapsed < 0) {
+            e.scale.x += alarm * 0.77;
+            e.scale.y +=
+              fear * ((response?.scared ? 2.3 : k ? 0.22 : 1.3) - e.scale.y);
+            e.position.y += fear * 0.065;
+          }
+          e.rotation.z =
+            (k ? 1 : -1) * (tint === cocoa ? 0.34 : elapsed >= 0 ? 0.57 : 0);
+        });
+      },
+    );
     const { wave, bits, halves } = bursts[i];
     const u = (elapsed - burstMs) / 485;
     wave.visible = visible && burst && u < 1;
@@ -470,9 +518,15 @@ export function draw(
     bot.rotation.z = side * (0.65 + spring * 0.33);
     for (const f of poses[Math.max(0, cursor.pose)].children)
       if (f instanceof T.Group) f.scale.y = 1 + 0.25 * spring;
+    // Keep collision and reticle live. Only the wrist trails on approach.
+    const prior =
+      cursor === resisted ? cursor.trail.find((v) => t - v.t < 90) : undefined;
+    const dx = prior ? prior.x - cursor.x : 0,
+      dy = prior ? prior.y - cursor.y : 0;
+    const drag = Math.min(0.7, (k * 0.5) / (unit * Math.hypot(dx, dy) || 1));
     bot.position.set(
-      cursor.x * unit - 6 + side * k * 0.87,
-      height / 2 - cursor.y * unit - k * 1.17,
+      (cursor.x + dx * drag) * unit - 6 + side * k * 0.87,
+      height / 2 - (cursor.y + dy * drag) * unit - k * 1.17,
       4,
     );
     bot.scale.set(side * k, k, k);

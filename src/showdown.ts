@@ -253,6 +253,23 @@ function pop(
     node.start(when);
     node.stop(when + length);
   };
+  if (matrix) {
+    // Short fly-by, supersonic crack and a quieter reflected tail.
+    for (const [offset, rate, level, length] of [
+      [0, 2.5, 0.64, 0.052],
+      [0.009, 0.55, 0.39, 0.18],
+      [0.087, 0.74, 0.13, 0.19],
+    ]) {
+      const snap = a.createBufferSource();
+      snap.buffer = sample;
+      snap.playbackRate.value = rate;
+      output(snap, burst + offset, level, length);
+    }
+    bend(t, 3100, 710, 0.094, 0.12);
+    bend(burst, 215, 46, big ? 0.64 : 0.48, 0.34);
+    bend(burst + 0.085, 132, 42, 0.13, 0.31);
+    return;
+  }
   const crack = a.createBufferSource();
   crack.buffer = sample;
   crack.playbackRate.value = [0.66, 1.05, 2.1][shape] + Math.random() * 0.25;
@@ -272,12 +289,6 @@ function pop(
     o.frequency.setValueAtTime(from, at);
     o.frequency.exponentialRampToValueAtTime(to, at + duration * 0.57);
     output(o, at, volume, duration);
-  }
-  if (matrix) {
-    bend(t, 1750, 95, 0.2, 0.17);
-    bend(burst, 140, 33, 0.48, 0.49);
-    bend(burst + 0.105, 920, 165, 0.095, 0.34);
-    return;
   }
   if (shape === 0) bend(t, 156, 39, 0.43, 0.32);
   if (shape === 1) {
@@ -449,7 +460,7 @@ function track(t: number) {
           !isFinite(b.pop) &&
           b.y >= innerHeight * 0.13 &&
           b.y <= innerHeight * 0.95 &&
-          sweep(from, h, b) <= b.r * 1.16 + 12,
+          sweep(from, h, b) <= (matrix ? b.r * 0.9 : b.r * 1.16 + 12),
       )
       .sort((a, b) => (a.x - b.x) * dx + (a.y - b.y) * dy);
     const matches = targets.filter((b) => b.pose === targetFor[shape]);
@@ -550,7 +561,7 @@ function tick() {
     for (const e of effects)
       if (!e.fired && t >= e.time + burstMs) {
         e.fired = true;
-        if (matrix) shot(e.x,e.y,t,e.angle);
+        if (matrix) shot(e.x, e.y, t, e.angle);
         accent(e.lane, e.x, e.y);
         if (!reduced) ripple(e);
       }
