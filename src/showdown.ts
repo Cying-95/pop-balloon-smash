@@ -23,6 +23,9 @@ import {
   volume,
   prepare,
   playKick,
+  startGroove,
+  liftGroove,
+  fadeGroove,
   unstoppable,
   enter,
   schedule,
@@ -492,6 +495,7 @@ async function begin() {
     last = -1;
     hit = -Infinity;
     resetFlow(performance.now());
+    if (!demo) startGroove();
     if (demo) {
       start = performance.now();
       if (!feverDemo)
@@ -597,6 +601,7 @@ function track(t: number) {
       h.count++;
       h.strike = t;
       h.direction = angle;
+      if (!start) liftGroove();
       start ||= t;
       combo = t - hit < 1550 ? combo + 1 : 1;
       hit = t;
@@ -618,8 +623,10 @@ function track(t: number) {
         }
         if (combo === 15 && sound) unstoppable();
       }
-      if (b.dj)
+      if (b.dj) {
+        fadeGroove();
         showIntro(b.shades ? "matrix" : "disco", t, audio, sound, strike);
+      }
       const result = hot ? reward(t, h, b) : undefined;
       if (!hot && h.count >= 2)
         shout("×" + h.count + " " + ["SMASH!", "SQUISH!", "SLICE!"][shape], t);

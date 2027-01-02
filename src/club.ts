@@ -167,11 +167,53 @@ let score: AudioBuffer | undefined,
 let focused = false;
 let call: AudioBuffer | undefined;
 let voice: AudioBuffer | undefined, playing: AudioBufferSourceNode | undefined;
+const grooveData = demo
+  ? null
+  : fetch("./groove.mp3")
+      .then((r) => r.arrayBuffer())
+      .catch(() => null);
+let groove: AudioBuffer | undefined;
+let backing: { track: AudioBufferSourceNode; mix: GainNode } | undefined;
+export function startGroove() {
+  if (!gain || !groove || backing) return;
+  const a = gain.context,
+    track = a.createBufferSource(),
+    mix = a.createGain();
+  track.buffer = groove;
+  // Two bars at 120 BPM while the player finds their first target.
+  track.loop = true;
+  track.loopEnd = 4;
+  mix.gain.value = 0.34;
+  track.connect(mix).connect(gain);
+  track.start();
+  backing = { track, mix };
+}
+export function liftGroove() {
+  if (!backing) return;
+  const { track, mix } = backing;
+  track.loopEnd = 24;
+  track.loopStart = 8;
+  mix.gain.setTargetAtTime(0.69, mix.context.currentTime, 0.18);
+}
+export function fadeGroove() {
+  if (!backing) return;
+  const { track, mix } = backing,
+    now = mix.context.currentTime;
+  mix.gain.cancelScheduledValues(now);
+  mix.gain.setTargetAtTime(0, now, 0.045);
+  track.stop(now + 0.24);
+  backing = undefined;
+}
 const voiceData = fetch("./unstoppable.wav")
   .then((r) => r.arrayBuffer())
   .catch(() => null);
 export function unstoppable() {
   if (!gain || !voice) return;
+  if (backing) {
+    const now = gain.context.currentTime;
+    backing.mix.gain.setTargetAtTime(0.28, now, 0.035);
+    backing.mix.gain.setTargetAtTime(0.69, now + 1.3, 0.13);
+  }
   playing?.stop();
   playing = gain.context.createBufferSource();
   playing.buffer = voice;
@@ -209,6 +251,9 @@ export async function prepare(a: AudioContext) {
     guard.release.value = 0.08;
     gain.connect(guard).connect(a.destination);
   }
+  const data = await grooveData;
+  if (data && !groove)
+    groove = await a.decodeAudioData(data.slice(0)).catch(() => undefined);
   const voiceBytes = await voiceData;
   if (voiceBytes && !voice)
     voice = await a.decodeAudioData(voiceBytes.slice(0)).catch(() => undefined);
@@ -260,6 +305,7 @@ export function volume(on: boolean) {
 }
 let countdownBus: GainNode | undefined;
 function stop() {
+  fadeGroove();
   playing?.stop();
   playing = undefined;
   countdownBus?.disconnect();
@@ -545,6 +591,7 @@ export function lights(c: CanvasRenderingContext2D) {
 }
 
 export function finaleMusic(seconds: number) {
+  fadeGroove();
   if (!gain) return;
   const a = gain.context,
     now = a.currentTime,
