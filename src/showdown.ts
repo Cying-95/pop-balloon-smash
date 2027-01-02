@@ -449,12 +449,8 @@ async function begin() {
     resetFlow(performance.now());
     if (demo) {
       start = performance.now();
-      showIntro(
-        feverDemo ? "fever" : matrixDemo ? "matrix" : "disco",
-        start,
-        audio,
-        sound,
-      );
+      if (!feverDemo)
+        showIntro(matrixDemo ? "matrix" : "disco", start, audio, sound);
     }
     effects.length = 0;
     document.body.classList.add("play");
@@ -644,7 +640,7 @@ function tick() {
         h.pose = -1;
       }
       for (const b of field) b.live = false;
-      if (transition.mode !== "fever") enter(t, transition.mode === "matrix");
+      enter(t, transition.mode === "matrix");
     }
     const remaining = start
       ? Math.max(0, duration - (t - start) / 1000)
@@ -662,16 +658,11 @@ function tick() {
     if (remaining > 0 && !schedule(t, start)) {
       if (fever) {
         if (!document.body.classList.contains("fever")) {
-          if (transition?.mode !== "fever") {
-            showIntro("fever", t, audio, sound);
-            requestAnimationFrame(tick);
-            return;
-          }
           clearMess();
           combo = 0;
           hit = -Infinity;
           finaleMusic(remaining);
-          shout("FEVER!", t);
+          text("feedback", "");
         }
         fountains(t, remaining);
       } else flow(t, t < freeze, false);

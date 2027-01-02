@@ -185,6 +185,35 @@ export function prankHit(b: XY, t: number) {
   prank = { x: b.x, y: b.y, time: t };
 }
 export function comboDisplay(c: CanvasRenderingContext2D, t: number) {
+  const u = (t - opened) / 1200;
+  if (u >= 0 && u < 1) {
+    c.save();
+    c.translate(innerWidth / 2, innerHeight / 2);
+    const scale = reduced ? 1 : 1 - 0.74 * Math.exp(-u * 10) * Math.cos(21 * u);
+    c.scale(scale, scale);
+    c.rotate(-0.09);
+    c.globalAlpha = Math.min(1, (1 - u) * 5);
+    const size = Math.min(innerWidth * 0.15, innerHeight * 0.21);
+    c.font = "italic 1000 " + size + "px system-ui";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.lineJoin = "round";
+    c.lineWidth = size * 0.14;
+    c.strokeStyle = "#9c144c";
+    c.strokeText("FEVER!!!", 0, size * 0.052);
+    c.lineWidth = size * 0.095;
+    c.strokeStyle = "#fffbe7";
+    c.strokeText("FEVER!!!", 0, 0);
+    const fill = c.createLinearGradient(0, -size * 0.4, 0, size * 0.36);
+    fill.addColorStop(0, "#ffdf32");
+    fill.addColorStop(0.54, "#ff7214");
+    fill.addColorStop(1, "#f00062");
+    c.fillStyle = fill;
+    c.fillText("FEVER!!!", 0, 0);
+    c.restore();
+    return;
+  }
+
   const age = t - last;
   const count = age < 1550 ? chain : 0;
   const size = Math.min(innerHeight * 0.107, innerWidth * 0.077);
@@ -299,10 +328,10 @@ export function countdown(c: CanvasRenderingContext2D, remaining: number) {
   if (remaining <= 0 || remaining > 5) return;
   const digit = Math.ceil(remaining),
     u = digit - remaining;
-  const size = Math.min(innerWidth * 0.115, innerHeight * 0.122);
+  const size = Math.min(innerWidth * 0.21, innerHeight * 0.205);
   const bounce = reduced ? 0 : Math.exp(-6 * u) * Math.cos(18 * u);
   c.save();
-  c.translate(innerWidth / 2, innerHeight * 0.222 - size * bounce * 0.14);
+  c.translate(innerWidth / 2, innerHeight * 0.24 - size * bounce * 0.04);
   c.scale(size * (1 + 0.26 * bounce), size * (1 + 0.38 * bounce));
   if (!reduced) {
     c.strokeStyle = "#fff8be";

@@ -1,7 +1,6 @@
 const guides = {
   disco: ["DISCO", "跟着鼓点，单手左右交替出招"],
   matrix: ["MATRIX", "靠近气球触发慢动作，出克制手势击破"],
-  fever: ["FEVER", "双手同时击破有奖励，每 5 连击得 4 倍分"],
 };
 type Mode = keyof typeof guides;
 const overlay = document.createElement("div");

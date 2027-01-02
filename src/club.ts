@@ -111,6 +111,10 @@ let score: AudioBuffer | undefined,
   tone: BiquadFilterNode | undefined,
   level: GainNode | undefined;
 let focused = false;
+let call: AudioBuffer | undefined;
+const callData = fetch("./fever-call.wav")
+  .then((r) => r.arrayBuffer())
+  .catch(() => null);
 const soundtrack = fetch("./matrix.mp3?v=2")
   .then((r) => r.arrayBuffer())
   .catch(() => null);
@@ -135,6 +139,9 @@ export async function prepare(a: AudioContext) {
     guard.release.value = 0.08;
     gain.connect(guard).connect(a.destination);
   }
+  const bytesCall = await callData;
+  if (bytesCall && !call)
+    call = await a.decodeAudioData(bytesCall.slice(0)).catch(() => undefined);
   const matrixBytes = await soundtrack;
   if (matrixBytes && !score)
     score = await a
@@ -441,28 +448,46 @@ export function finaleMusic(seconds: number) {
   const rush = Math.max(now, end - 5);
   countdownBus = a.createGain();
   countdownBus.connect(gain);
-  // Pre-schedule the five cues so camera processing cannot skip a beat.
-  for (let digit = 5; digit >= 1; digit--) {
-    const at = end - digit;
-    if (at < now - 0.1) continue;
-    for (const low of [false, true]) {
-      const osc = a.createOscillator(),
-        envelope = a.createGain();
-      const freq = low ? 152 : 760 + (5 - digit) * 115;
-      osc.frequency.setValueAtTime(freq, at);
-      osc.frequency.exponentialRampToValueAtTime(
-        low ? 48 : freq * 1.05,
-        at + 0.105,
-      );
-      envelope.gain.setValueAtTime(0, at);
-      envelope.gain.linearRampToValueAtTime(low ? 0.34 : 0.22, at + 0.004);
-      envelope.gain.exponentialRampToValueAtTime(
-        0.0001,
-        at + (digit === 1 ? 0.46 : 0.295),
-      );
-      osc.connect(envelope).connect(countdownBus);
-      osc.start(at);
-      osc.stop(at + 0.47);
+  if (call) {
+    const voice = a.createBufferSource();
+    voice.buffer = call;
+    voice.connect(countdownBus);
+    voice.start(now);
+  }
+  // Alternate a hard tick on each number with a softer tock in between.
+  const click = a.createBuffer(
+    1,
+    Math.ceil(a.sampleRate * 0.065),
+    a.sampleRate,
+  );
+  const data = click.getChannelData(0);
+  for (let i = 0; i < data.length; i++) {
+    const u = i / a.sampleRate;
+    data[i] =
+      (Math.random() * 2 - 1) * Math.exp(-u * 270) * 0.66 +
+      (0.32 * Math.sin(u * 11200) + 0.24 * Math.sin(u * 17900)) *
+        Math.exp(-u * 85);
+  }
+  for (let j = 0; j < 10; j++) {
+    const at = end - 5 + j * 0.5;
+    if (at < now - 0.05) continue;
+    const tick = a.createBufferSource(),
+      level = a.createGain();
+    tick.buffer = click;
+    tick.playbackRate.value = j % 2 ? 0.65 : 1;
+    level.gain.value = j % 2 ? 0.35 : 0.65;
+    tick.connect(level).connect(countdownBus);
+    tick.start(at);
+    if (j % 2 === 0) {
+      const bass = a.createOscillator(),
+        env = a.createGain();
+      bass.frequency.setValueAtTime(156, at);
+      bass.frequency.exponentialRampToValueAtTime(44, at + 0.085);
+      env.gain.setValueAtTime(0.32, at);
+      env.gain.exponentialRampToValueAtTime(0.0001, at + 0.22);
+      bass.connect(env).connect(countdownBus);
+      bass.start(at);
+      bass.stop(at + 0.23);
     }
   }
   if (!buffer) return;
@@ -475,7 +500,8 @@ export function finaleMusic(seconds: number) {
   source.playbackRate.linearRampToValueAtTime(1.1, rush);
   source.playbackRate.linearRampToValueAtTime(1.2, end);
   const mix = a.createGain();
-  mix.gain.setValueAtTime(0.58, now);
+  mix.gain.setValueAtTime(call ? 0.25 : 0.58, now);
+  mix.gain.linearRampToValueAtTime(0.58, Math.min(now + 1.35, rush));
   mix.gain.linearRampToValueAtTime(0.72, rush);
   mix.gain.linearRampToValueAtTime(0.88, end - 0.16);
   mix.gain.linearRampToValueAtTime(0, end);
