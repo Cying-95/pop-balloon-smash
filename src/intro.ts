@@ -94,7 +94,7 @@ export function showIntro(
       const shot = a.createBufferSource();
       shot.buffer = strike;
       shot.connect(bus);
-      shot.start(at + 0.16, 0, 0.8);
+      shot.start(at + 0.26, 0, 0.73);
       continue;
     }
     const osc = a.createOscillator(),
@@ -141,7 +141,7 @@ function drawBullet(ms: number) {
   const c = rain.getContext("2d")!;
   const step = Math.floor(ms / 1000),
     u = calm.matches ? 0.52 : ms / 1000 - step;
-  const t = u - 0.16,
+  const t = u - 0.26,
     time = calm.matches ? 0 : ms / 1000;
   c.clearRect(0, 0, 1600, 900);
   c.save();
@@ -210,28 +210,48 @@ function drawBullet(ms: number) {
   box(146, 112, 500, 32, "#081016");
   box(64, -286, 80, 10, metal);
   box(26, -276, 42, 4, "#6affb2");
-  box(424, -234, 531, 66, metal);
-  box(366, -211, 480, 50, "#09151a");
-  box(302, -198, 451, 42, metal);
-  for (const s of [-1, 1]) {
-    c.save();
-    c.translate(s * 188, 0);
-    for (let i = 0; i < 6; i++) box(13, 70 + i * 22, 12, 3, "#00ff91");
-    c.restore();
+  // The barrel projects past the narrow frame, even during recoil.
+  box(248, 90, 230, 64, metal);
+  box(206, 106, 198, 48, "#09151a");
+  c.save();
+  c.translate(0, 249);
+  disc(44, rim);
+  disc(35, "#05110f");
+  disc(23, metal);
+  c.restore();
+  disc(247, "#021310");
+  disc(242, rim);
+  disc(233, "#101a21");
+  disc(219, rim);
+  disc(197, "#0e1719");
+  for (let i = 0; i < 24; i++) {
+    c.rotate(Math.PI / 12);
+    box(9, -231, 10, 3, i % 6 === 0 ? "#50ffb8" : "#435159");
   }
-  for (const r of [191, 166, 138, 119]) {
-    disc(r, rim);
-    disc(r - 9, "#020709");
+  disc(188, rim);
+  const bore = c.createRadialGradient(0, -12, 63, 0, 0, 177);
+  bore.addColorStop(0, "#000");
+  bore.addColorStop(0.68, "#060e13");
+  bore.addColorStop(1, "#39484d");
+  disc(177, bore);
+  for (let i = 0; i < 8; i++) {
+    c.rotate(Math.PI / 4);
+    c.beginPath();
+    c.moveTo(0, -176);
+    c.quadraticCurveTo(73, -127, 66, -47);
+    c.quadraticCurveTo(76, -123, 41, -171);
+    c.fillStyle = "#0009";
+    c.fill();
+    c.strokeStyle = "#a6e6e625";
+    c.stroke();
   }
-  disc(111, "#49ffad");
-  disc(107, "#000");
   c.restore();
   if (t >= 0) {
     const travel = Math.min(1, t / 0.24),
-      exit = Math.max(0, (t - 0.67) / 0.17);
+      exit = Math.max(0, (t - 0.59) / 0.15);
     const radius = calm.matches
       ? 195
-      : 54 + 127 * (1 - (1 - travel) ** 3) + t * 44 + 485 * exit ** 3;
+      : 48 + 108 * (1 - (1 - travel) ** 3) + t * 44 + 485 * exit ** 3;
     if (!calm.matches) {
       for (let i = 0; i < 45; i++) {
         c.rotate((2 * Math.PI) / 45);
