@@ -470,28 +470,32 @@ export function draw(
         }
         const response = matrix ? responses.get(b) : undefined;
         const fear = response?.amount ?? 0;
-        const alarm = response?.scared ? fear : 0;
-        const mood = response?.mood ?? 0;
-        const reacting = fear > 0.32;
-        const panic = reacting && response?.scared;
-        const playful = reacting && !panic;
-        const flinch = panic && mood === 1 && fear > 0.58;
+        const face = response?.face;
+        const intensity = response?.expression ?? 0;
+        const flinch = face === "flinch";
+        const panic = face === "panic" || flinch || face === "stunned";
         brows.forEach((brow, j) => {
-          brow.visible = reacting;
-          brow.rotation.z = (j ? 1 : -1) * (panic ? -0.52 : 0.47) * fear;
-          brow.position.y = -0.09 + (playful && j === mood ? 0.092 : 0);
+          brow.visible = !!face && face !== "stunned";
+          brow.rotation.z =
+            (j ? 1 : -1) * (panic ? -0.52 : 0.47) * (0.62 + 0.5 * intensity);
+          brow.position.y = -0.09 + (face === "wink" && j === 0 ? 0.105 : 0);
         });
-        sweat.visible = !!panic && mood !== 1;
-        sweat.position.y = -0.06 - fear * 0.32;
-        tongue.visible = playful && mood === 1;
+        sweat.visible = face === "panic";
+        sweat.position.y = -0.095 - intensity * 0.31;
+        tongue.visible = face === "tongue";
+        tongue.scale.y = 0.085 + 0.062 * intensity;
         mouth.visible = !panic && !tongue.visible;
         gasp.visible = !mouth.visible;
         gasp.scale.y = flinch
-          ? 0.045
+          ? 0.042
           : tongue.visible
             ? 0.098
-            : 0.07 + 0.12 * alarm;
-        gasp.scale.x = flinch ? 0.19 : mood === 2 ? 0.072 : 0.123;
+            : 0.106 + 0.085 * intensity;
+        gasp.scale.x = flinch
+          ? 0.155 + 0.055 * intensity
+          : face === "stunned"
+            ? 0.068
+            : 0.123;
         dent.w = 0;
         if (response && fear > 0.01 && !reduced) {
           dent.set(
@@ -514,18 +518,33 @@ export function draw(
               : danger || wobble > 0.17
                 ? 1.56
                 : 1.12;
-          if (fear > 0 && elapsed < 0) {
-            e.scale.x += alarm * 0.77;
-            e.scale.y +=
-              fear * ((response?.scared ? 2.3 : k ? 0.22 : 1.3) - e.scale.y);
-            e.position.y += fear * 0.065;
-            if (flinch) {
-              e.scale.y = 0.24;
-              e.scale.x = 2.04;
+          if (face) {
+            e.position.y += intensity * 0.052;
+            e.scale.x = 1.27 + 0.22 * intensity;
+            switch (face) {
+              case "wink":
+                e.scale.y = k ? 0.22 : 1.45 + 0.44 * intensity;
+                break;
+              case "tongue":
+                e.scale.y = 1.32 + 0.38 * intensity;
+                break;
+              case "smug":
+                e.scale.y = 0.56 - 0.31 * intensity;
+                e.scale.x = 1.72;
+                break;
+              case "panic":
+                e.scale.x = 1.58 + 0.5 * intensity;
+                e.scale.y = 1.76 + 0.54 * intensity;
+                break;
+              case "flinch":
+                e.scale.y = 0.26;
+                e.scale.x = 1.86 + 0.35 * intensity;
+                break;
+              case "stunned":
+                e.scale.x = 0.91;
+                e.scale.y = 1.7 + 0.63 * intensity;
+                break;
             }
-            if (playful && mood === 2) e.scale.y = 0.39;
-            if (playful && mood === 1) e.scale.y = 1.54;
-            if (panic && mood === 2) e.scale.x = 1.1;
           }
           e.rotation.z =
             (k ? 1 : -1) *

@@ -99,11 +99,18 @@ export function fire(hand: Cursor, time: number) {
   events.push(time);
   recoil.set(hand, events);
 }
-let personality = 0;
+const faces = ["wink", "tongue", "smug", "panic", "flinch", "stunned"] as const;
 let locked: Bubble | undefined;
 export const responses = new Map<
   Bubble,
-  { amount: number; x: number; y: number; scared: boolean; mood: number }
+  {
+    amount: number;
+    x: number;
+    y: number;
+    face: (typeof faces)[number];
+    expression: number;
+    holdUntil: number;
+  }
 >();
 const shots: { x: number; y: number; time: number; angle: number }[] = [];
 export function setMatrix(on: boolean) {
@@ -180,12 +187,21 @@ export function volley(t: number, ms: number) {
     const react = responses.get(b)!;
     react.amount +=
       (pressure - react.amount) * (1 - Math.exp(-dt * (focused ? 10 : 14)));
+    // Hold the facial reaction independently of the physical dent.
+    if (pressure > 0.38) react.holdUntil = t + 1100;
+    const intensity = t < react.holdUntil ? 1 : 0;
+    react.expression +=
+      (intensity - react.expression) *
+      (1 - Math.exp(-dt * (intensity ? 11 : 4)));
     if (focused) {
       const dir = Math.atan2(focused.y - b.y, focused.x - b.x);
       react.x = Math.cos(dir);
       react.y = Math.sin(dir);
-      react.scared = targetFor[focused.pose] === b.pose;
-      if (!react.scared && closest < 1.2 && t - b.miss > 680) {
+      if (
+        targetFor[focused.pose] !== b.pose &&
+        closest < 1.2 &&
+        t - b.miss > 680
+      ) {
         b.miss = t;
         b.kickX = -react.x * radius * 4;
         b.kickY = -react.y * radius * 4;
@@ -262,12 +278,16 @@ export function volley(t: number, ms: number) {
         vx: speed * Math.cos(dir),
         vy: speed * Math.sin(dir),
       });
+      const available = faces.filter(
+        (face) => !live.some((other) => responses.get(other)?.face === face),
+      );
       responses.set(b, {
         amount: 0,
         x: 0,
         y: 0,
-        scared: false,
-        mood: personality++ % 3,
+        face: available[Math.floor(Math.random() * available.length)],
+        expression: 0,
+        holdUntil: 0,
       });
       nextSpawn = ms + 130;
     }
