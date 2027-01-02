@@ -1,5 +1,7 @@
 import {
   feverDemo,
+  comboDisplay,
+  prankHit,
   resetFever,
   celebrate,
   fountains,
@@ -197,6 +199,10 @@ function paint(t: number) {
     ctx.translate(e.x, e.y);
     ctx.globalAlpha = Math.min(1, (1 - u) * 3);
     impact(ctx, t - e.time, e.r, e.angle, e.color, e.chain, e.pose, e.power);
+    if (hot) {
+      ctx.restore();
+      continue;
+    }
     const spring = reduced
       ? 1
       : 1 - 0.65 * Math.exp(-u * 13) * Math.cos(u * 26);
@@ -213,6 +219,7 @@ function paint(t: number) {
     ctx.fillText("+" + e.score, 0, 0);
     ctx.restore();
   }
+  if (hot) comboDisplay(ctx, t);
   while (effects.length && t - effects[0].time > 680) effects.shift();
 }
 let strike: AudioBuffer | undefined;
@@ -323,6 +330,15 @@ function pop(
     o.frequency.setValueAtTime(from, at);
     o.frequency.exponentialRampToValueAtTime(to, at + duration * 0.57);
     output(o, at, volume, duration);
+  }
+  if (frenzy(performance.now(), start)) {
+    const peak = 650 + Math.min(combo, 18) * 54;
+    bend(burst + 0.023, peak * 0.65, peak, 0.19, 0.136);
+    if (combo % 5 === 0) {
+      bend(burst + 0.05, 120, 36, 0.48, 0.45);
+      bend(burst + 0.1, 780, 2350, 0.22, 0.22);
+    }
+    if (dirty) bend(burst + 0.34, 330, 75, 0.32, 0.22);
   }
   if (shape === 0) bend(t, 156, 39, 0.43, 0.32);
   if (shape === 1) {
@@ -531,10 +547,7 @@ function track(t: number) {
       const hot = frenzy(t, start);
       if (b.dj) enter(t, b.shades);
       const result = hot ? reward(t, h, b) : undefined;
-      if (result?.milestone)
-        shout(result.duo ? "DUO +500 • 4×" : result.chain + " COMBO • 4×", t);
-      else if (result?.duo) shout("DUO +500", t);
-      else if (h.count >= 2 && (!hot || t >= shoutUntil))
+      if (!hot && h.count >= 2)
         shout("×" + h.count + " " + ["SMASH!", "SQUISH!", "SLICE!"][shape], t);
       else if (!hot && (combo === 3 || combo === 6))
         shout(combo === 3 ? "NICE!" : "AWESOME!", t);
@@ -550,7 +563,7 @@ function track(t: number) {
       shakeAt = b.pop;
       if (b.color === cocoa) splat(b, b.pop + burstMs);
       pop(Math.min(5, n++), b.color === cocoa, shape, delay, strong);
-      if (!reduced) {
+      if (!reduced && !hot) {
         const badge = el(combo >= 2 ? "title" : "score");
         badge.getAnimations().forEach((a) => a.cancel());
         badge.animate(
@@ -611,6 +624,7 @@ function tick() {
     for (const e of effects)
       if (!e.fired && t >= e.time + burstMs) {
         e.fired = true;
+        if (fever && e.color === cocoa) prankHit(e, t);
         if (matrix) shot(e.x, e.y, t, e.angle);
         accent(e.lane, e.x, e.y);
         if (!reduced) ripple(e);
@@ -653,7 +667,7 @@ function tick() {
             ? "DISCO"
             : total + " POPS  •  " + best + " BEST",
     );
-    text("title", combo >= 2 ? combo + "× COMBO" : fever ? "DOUBLE POP" : "");
+    text("title", !fever && combo >= 2 ? combo + "× COMBO" : "");
     text(
       "hint",
       !hands.some((h) => t - h.seen < 200)

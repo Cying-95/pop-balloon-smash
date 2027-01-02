@@ -1,4 +1,4 @@
-import { field, hands, pastels, type Cursor, type XY } from "./flow";
+import { cocoa, field, hands, pastels, type Cursor, type XY } from "./flow";
 import { reduced } from "./impact";
 export const feverDemo = new URLSearchParams(location.search).has("fever");
 let opened = -1,
@@ -11,6 +11,8 @@ let pending: { hand: Cursor; time: number; point: XY } | undefined;
 let link: { a: XY; b: XY; time: number } | undefined;
 const sparks: { x: number; y: number; time: number }[] = [];
 export function resetFever() {
+  prank = undefined;
+  milestoneAt = -Infinity;
   opened = -1;
   wave = chain = 0;
   last = boost = -Infinity;
@@ -32,7 +34,10 @@ export function reward(t: number, h: Cursor, b: XY) {
     pending = undefined;
   } else pending = { hand: h, time: t, point };
   const milestone = chain % 5 === 0;
-  if (milestone) boost = t + 3000;
+  if (milestone) {
+    boost = t + 3000;
+    milestoneAt = t;
+  }
   if (duo || milestone) sparks.push({ ...point, time: t });
   return { duo, milestone, chain };
 }
@@ -54,6 +59,10 @@ export function fountains(t: number, remaining: number) {
   while (next <= t) {
     const slots = field.filter((b) => !b.live);
     if (slots.length < 2) break;
+    const dirtySide =
+      Math.random() < (remaining < 5 ? 0.44 : 0.32)
+        ? Math.floor(Math.random() * 2)
+        : -1;
     // Three neighboring bubbles share a pose so one sweep can pop a whole fan.
     for (let side = 0; side < 2; side++) {
       const fan = Math.floor(wave / 3);
@@ -66,7 +75,8 @@ export function fountains(t: number, remaining: number) {
         pop: Infinity,
         lane: 1 + side,
         pose,
-        color: pastels[(wave * 3 + side + fan * 2) % 5],
+        color:
+          side === dirtySide ? cocoa : pastels[(wave * 3 + side + fan * 2) % 5],
         vx: (wave % 3) - 1,
         vy: life,
         kickX: 0,
@@ -86,7 +96,7 @@ export function fountains(t: number, remaining: number) {
     const spread = 1 - Math.exp(-8 * u);
     const x =
       0.112 +
-      spread * (0.14 + 0.148 * b.vx) +
+      spread * (0.108 + 0.128 * b.vx) +
       0.019 * Math.sin(8 * u + b.born * 0.004);
     b.x = w * (b.lane === 1 ? x : 1 - x);
     b.y = h * (1.045 - 1.24 * u + 0.26 * u * u);
@@ -161,6 +171,121 @@ export function celebrate(c: CanvasRenderingContext2D, t: number) {
       c.rotate(a + u * 8);
       c.fillStyle = ["#ff5083", "#ffb137", "#27caba", "#9054fc"][i % 4];
       c.fillRect(-3, -7, 6, 14);
+      c.restore();
+    }
+  }
+  c.restore();
+}
+
+let prank: { x: number; y: number; time: number } | undefined;
+let milestoneAt = -Infinity;
+export function prankHit(b: XY, t: number) {
+  prank = { x: b.x, y: b.y, time: t };
+}
+export function comboDisplay(c: CanvasRenderingContext2D, t: number) {
+  const age = t - last;
+  const count = age < 1550 ? chain : 0;
+  const size = Math.min(innerHeight * 0.107, innerWidth * 0.077);
+  const cx = innerWidth * 0.5,
+    cy = innerHeight * 0.5;
+  const pulse = reduced
+    ? 0
+    : Math.exp(-age / 112) * Math.sin(Math.min(age, 310) * 0.032);
+  const major = t - milestoneAt;
+  const scale =
+    1 +
+    pulse * 0.25 +
+    (!reduced && major < 380 ? 0.19 * Math.sin((major / 380) * Math.PI) : 0);
+  c.save();
+  c.translate(cx, cy);
+  c.scale(size * scale, size * scale);
+  c.textAlign = "center";
+  c.lineJoin = "round";
+  c.textBaseline = "alphabetic";
+  if (!reduced && major < 530) {
+    const u = major / 530;
+    c.save();
+    c.globalAlpha = 1 - u;
+    c.fillStyle = "#ffac25";
+    for (let i = 0; i < 20; i++) {
+      c.rotate(Math.PI / 10);
+      c.fillRect(-0.022, 1 + u * 0.63, 0.044, 0.36 * (1 - u));
+    }
+    c.restore();
+  }
+  function label(
+    s: string,
+    y: number,
+    px: number,
+    fill: string | CanvasGradient,
+  ) {
+    c.save();
+    c.scale(0.01, 0.01);
+    c.font = "italic 1000 " + px + "px system-ui,sans-serif";
+    c.strokeStyle = "#801842";
+    c.lineWidth = 12;
+    c.strokeText(s, 0, y + 5);
+    c.strokeStyle = "#fffaf2";
+    c.lineWidth = 8;
+    c.strokeText(s, 0, y);
+    c.fillStyle = fill;
+    c.fillText(s, 0, y);
+    c.restore();
+  }
+  const g = c.createLinearGradient(0, -22, 0, 56);
+  g.addColorStop(0, t < boost ? "#ffae00" : "#ff6844");
+  g.addColorStop(1, "#e41262");
+  label("×" + count, 52, 96, g);
+  label(link && t - link.time < 500 ? "双手连击" : "连击", 103, 32, "#8a2145");
+  if (prank) {
+    const elapsed = t - prank.time;
+    if (elapsed >= 0 && elapsed < 2200) {
+      const f = reduced ? 1 : Math.min(1, elapsed / 340);
+      const fall = reduced ? 0 : Math.max(0, (elapsed - 1900) / 300);
+      const x = ((prank.x - cx) / (size * scale)) * (1 - f) + 0.27 * f;
+      const y =
+        ((prank.y - cy) / (size * scale)) * (1 - f) -
+        0.21 * f -
+        3 * f * (1 - f) +
+        fall * fall * 2;
+      c.save();
+      c.translate(x, y);
+      c.rotate(
+        reduced ? 0 : (1 - f) * 5 + Math.sin(elapsed * 0.014) * 0.12 + fall * 2,
+      );
+      c.globalAlpha = Math.min(1, (2200 - elapsed) / 240);
+      const squash = reduced
+        ? 0
+        : Math.exp(-Math.abs(elapsed - 340) / 70) * 0.34;
+      c.scale(1 + squash, 1 - squash);
+      function oval(x: number, y: number, w: number, h: number, color: string) {
+        c.fillStyle = color;
+        c.beginPath();
+        c.ellipse(x, y, w, h, 0, 0, Math.PI * 2);
+        c.fill();
+      }
+      for (const side of [-1, 1])
+        oval(0.17 * side, -0.04, 0.117, 0.066, "#55243a");
+      c.fillStyle = "#884125";
+      c.beginPath();
+      c.moveTo(-0.19, -0.51);
+      c.quadraticCurveTo(0.07, -0.62, -0.08, -0.95);
+      c.quadraticCurveTo(0.38, -0.72, 0.18, -0.48);
+      c.fill();
+      for (let i = 0; i < 3; i++) {
+        const y = -0.58 + i * 0.166,
+          w = 0.27 + i * 0.09;
+        oval(0, y, w, 0.169, "#663124");
+        oval(0, y - 0.043, w * 0.96, 0.134, i === 0 ? "#c37841" : "#ac592d");
+      }
+      for (const side of [-1, 1]) {
+        oval(0.16 * side, -0.465, 0.095, 0.119, "white");
+        oval(0.16 * side + 0.018, -0.46, 0.051, 0.073, "#351d29");
+      }
+      c.fillStyle = "#fff";
+      c.beginPath();
+      c.arc(0, -0.31, 0.119, 0, Math.PI);
+      c.fill();
       c.restore();
     }
   }
