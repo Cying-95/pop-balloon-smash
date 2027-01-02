@@ -90,6 +90,9 @@ function drawPulse(c: CanvasRenderingContext2D, t: number) {
   c.restore();
 }
 
+export function inFocus(t: number) {
+  return !!locked && !isFinite(locked.pop) && t - lockStart < beat * 2;
+}
 export const recoil = new Map<Cursor, number[]>();
 export function fire(hand: Cursor, time: number) {
   const events = recoil.get(hand) ?? [];

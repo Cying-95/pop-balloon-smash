@@ -1,4 +1,4 @@
-import { matrixDemo, matrix, setMatrix, volley } from "./matrix";
+import { matrixDemo, matrix, inFocus, setMatrix, volley } from "./matrix";
 import { field, cocoa, pastels } from "./flow";
 import { reduced } from "./impact";
 export const demo =
@@ -106,6 +106,13 @@ function rhythm() {
 export let phase = -1;
 let previous = -1,
   lastPose = -1;
+let score: AudioBuffer | undefined,
+  tone: BiquadFilterNode | undefined,
+  level: GainNode | undefined;
+let focused = false;
+const soundtrack = fetch("./matrix.mp3")
+  .then((r) => r.arrayBuffer())
+  .catch(() => null);
 const music = fetch("./club.mp3?v=4")
   .then((r) => r.arrayBuffer())
   .catch(() => null);
@@ -127,6 +134,11 @@ export async function prepare(a: AudioContext) {
     guard.release.value = 0.08;
     gain.connect(guard).connect(a.destination);
   }
+  const matrixBytes = await soundtrack;
+  if (matrixBytes && !score)
+    score = await a
+      .decodeAudioData(matrixBytes.slice(0))
+      .catch(() => undefined);
   const bytes = await music;
   if (bytes && !buffer)
     buffer = await a.decodeAudioData(bytes.slice(0)).catch(() => undefined);
@@ -152,6 +164,10 @@ export function volume(on: boolean) {
 function stop() {
   source?.stop();
   source = undefined;
+  tone?.disconnect();
+  level?.disconnect();
+  tone = level = undefined;
+  focused = false;
   phase = -1;
   if (matrix) setMatrix(false);
   document.body.classList.remove("club");
@@ -169,6 +185,18 @@ export function enter(t: number, useMatrix = matrixDemo) {
   began = t;
   if (useMatrix) {
     setMatrix(true);
+    if (score && gain) {
+      const a = gain.context;
+      source = a.createBufferSource();
+      source.buffer = score;
+      tone = a.createBiquadFilter();
+      tone.frequency.value = 18000;
+      tone.Q.value = -3;
+      level = a.createGain();
+      level.gain.value = 0.8;
+      source.connect(tone).connect(level).connect(gain);
+      source.start();
+    }
     return;
   }
   phase = 0;
@@ -198,6 +226,17 @@ export function schedule(t: number, start: number) {
     }
     if (matrix) {
       volley(t, ms);
+      const slow = inFocus(t);
+      if (tone && level && slow !== focused) {
+        focused = slow;
+        const now = tone.context.currentTime;
+        tone.frequency.setTargetAtTime(
+          slow ? 800 : 18000,
+          now,
+          slow ? 0.045 : 0.022,
+        );
+        level.gain.setTargetAtTime(slow ? 0.43 : 0.8, now, slow ? 0.04 : 0.12);
+      }
       return true;
     }
     // Follow the samples reaching the speakers, including device latency.
