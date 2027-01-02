@@ -4,10 +4,11 @@ import { field, hands, pastels } from "./flow";
 import { reduced } from "./impact";
 export const demo =
   feverDemo || matrixDemo || new URLSearchParams(location.search).has("disco");
-export const duration = demo ? 18 : 60;
+export const duration = demo ? 18 : 45;
+const hiddenMs = demo ? 18000 : 15000;
 let shadesFirst = Math.random() < 0.5;
 let began = -1,
-  nextDJ = 15000,
+  nextDJ = 10000,
   source: AudioBufferSourceNode | undefined,
   gain: GainNode | undefined,
   buffer: AudioBuffer | undefined;
@@ -165,6 +166,18 @@ let score: AudioBuffer | undefined,
   level: GainNode | undefined;
 let focused = false;
 let call: AudioBuffer | undefined;
+let voice: AudioBuffer | undefined, playing: AudioBufferSourceNode | undefined;
+const voiceData = fetch("./unstoppable.wav")
+  .then((r) => r.arrayBuffer())
+  .catch(() => null);
+export function unstoppable() {
+  if (!gain || !voice) return;
+  playing?.stop();
+  playing = gain.context.createBufferSource();
+  playing.buffer = voice;
+  playing.connect(gain);
+  playing.start();
+}
 let zap: AudioBuffer | undefined;
 const zapData = fetch("./dj-zap.wav")
   .then((r) => r.arrayBuffer())
@@ -196,6 +209,9 @@ export async function prepare(a: AudioContext) {
     guard.release.value = 0.08;
     gain.connect(guard).connect(a.destination);
   }
+  const voiceBytes = await voiceData;
+  if (voiceBytes && !voice)
+    voice = await a.decodeAudioData(voiceBytes.slice(0)).catch(() => undefined);
   const zapBytes = await zapData;
   if (zapBytes && !zap)
     zap = await a.decodeAudioData(zapBytes.slice(0)).catch(() => undefined);
@@ -244,6 +260,8 @@ export function volume(on: boolean) {
 }
 let countdownBus: GainNode | undefined;
 function stop() {
+  playing?.stop();
+  playing = undefined;
   countdownBus?.disconnect();
   countdownBus = undefined;
   source?.stop();
@@ -261,7 +279,7 @@ function stop() {
 export function resetClub() {
   stop();
   began = -1;
-  nextDJ = 15000;
+  nextDJ = 10000;
   shadesFirst = Math.random() < 0.5;
 }
 export function enter(t: number, useMatrix = matrixDemo) {
@@ -302,7 +320,7 @@ export function frenzy(t: number, start: number) {
     feverDemo ||
     (!demo &&
       start > 0 &&
-      (began >= 0 ? t - began >= 18000 : t - start >= 42000))
+      (began >= 0 ? t - began >= hiddenMs : t - start >= 27000))
   );
 }
 export function schedule(t: number, start: number) {
@@ -310,7 +328,7 @@ export function schedule(t: number, start: number) {
   const age = t - start;
   if (began >= 0) {
     const ms = t - began;
-    if (ms >= 18000) {
+    if (ms >= hiddenMs) {
       if (phase >= 0 || matrix) stop();
       return false;
     }
@@ -393,7 +411,7 @@ export function schedule(t: number, start: number) {
     return true;
   }
   if (!start) return false;
-  if (age >= nextDJ && age < 37000) {
+  if (age >= nextDJ && age < 20000) {
     // Reserve an entrance even when every pool slot is occupied.
     const b =
       field.find((b) => !b.live) ??
@@ -439,7 +457,7 @@ export function schedule(t: number, start: number) {
         miss: -Infinity,
       });
       shadesFirst = !shadesFirst;
-      nextDJ = nextDJ === 15000 ? 26000 : Infinity;
+      nextDJ = nextDJ === 10000 ? 15000 : Infinity;
     }
   }
   return false;

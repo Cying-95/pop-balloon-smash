@@ -556,8 +556,28 @@ export function draw(
         }
         const response = matrix ? responses.get(b) : undefined;
         const fear = response?.amount ?? 0;
-        const face = response?.face;
-        const intensity = response?.expression ?? 0;
+        const regular =
+          active &&
+          !matrix &&
+          phase < 0 &&
+          !b.dj &&
+          !document.body.classList.contains("fever");
+        const face =
+          response?.face ??
+          (regular
+            ? t < b.panicUntil
+              ? "panic"
+              : b.y < innerHeight * 0.24
+                ? "tongue"
+                : b.tease
+                  ? "smug"
+                  : undefined
+            : undefined);
+        if (regular && b.tease && !reduced)
+          g.rotation.z += 0.19 * Math.sin(t * 0.012);
+        if (regular && b.fan && !reduced)
+          g.scale.multiplyScalar(0.25 + 0.75 * Math.min(1, (t - b.born) / 210));
+        const intensity = response?.expression ?? (face ? 1 : 0);
         const flinch = face === "flinch";
         const panic = face === "panic" || flinch || face === "stunned";
         brows.forEach((brow, j) => {

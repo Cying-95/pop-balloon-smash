@@ -23,6 +23,7 @@ import {
   volume,
   prepare,
   playKick,
+  unstoppable,
   enter,
   schedule,
   accent,
@@ -38,10 +39,13 @@ import { ripple, cocoa } from "./flow";
 import { splat, paintMess, clearMess } from "./mess";
 import { targetFor } from "./flow";
 let sound = true;
+let cascade = 0,
+  perfectUntil = 0;
 let shoutUntil = 0,
   shakeAngle = 0,
   shakeAt = -Infinity;
 function shout(label: string, t: number) {
+  if (t < perfectUntil && label !== "PERFECT!") return;
   el("feedback")
     .getAnimations()
     .forEach((a) => a.cancel());
@@ -102,7 +106,15 @@ let model: HandLandmarker | undefined,
   best = 0,
   total = 0,
   freeze = 0;
-import { field, flow, hands, resetFlow, sweep, type Bubble } from "./flow";
+import {
+  field,
+  flow,
+  opening,
+  hands,
+  resetFlow,
+  sweep,
+  type Bubble,
+} from "./flow";
 const trail = document.createElement("canvas");
 document.querySelector("#stage")!.after(trail);
 const ctx = trail.getContext("2d")!;
@@ -121,6 +133,7 @@ function paint(t: number) {
   ctx.clearRect(0, 0, innerWidth, innerHeight);
   if (!active) return;
   const hot = frenzy(t, start);
+  const charged = !hot && !matrix && phase < 0 && !reduced;
   if (hot && !reduced) {
     const g = ctx.createLinearGradient(0, 0, innerWidth, innerHeight);
     for (let i = 0; i <= 6; i++)
@@ -167,9 +180,10 @@ function paint(t: number) {
       ctx.lineWidth =
         (3 + Math.min(1, h.speed) * (hot ? 27 : 15 + Math.min(combo, 8))) *
         (1 - (t - b.t) / 200);
-      ctx.strokeStyle = hot
-        ? "hsl(" + ((t * 0.35 + j * 31) % 360) + ",95%,66%)"
-        : color;
+      ctx.strokeStyle =
+        hot || (charged && combo >= 3)
+          ? "hsl(" + ((t * 0.35 + j * 31) % 360) + ",95%,66%)"
+          : color;
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
@@ -180,6 +194,13 @@ function paint(t: number) {
     }
     if (t - h.seen > 170) continue;
     ctx.beginPath();
+    if (charged && combo >= 8) {
+      const glow = ctx.createRadialGradient(h.x, h.y, 0, h.x, h.y, 78);
+      glow.addColorStop(0, "#fffbad");
+      glow.addColorStop(1, "#ffa70000");
+      ctx.fillStyle = glow;
+      ctx.fillRect(h.x - 78, h.y - 78, 156, 156);
+    }
     ctx.arc(h.x, h.y, 17, 0, 7);
     ctx.strokeStyle = color;
     ctx.lineWidth = 5;
@@ -211,6 +232,13 @@ function paint(t: number) {
     if (phase >= 0) laser(ctx, t - e.time, e.r, e.angle);
     else
       impact(ctx, t - e.time, e.r, e.angle, e.color, e.chain, e.pose, e.power);
+    if (charged && e.chain >= 8 && u < 0.65) {
+      ctx.strokeStyle = "rgba(255,255,255," + (1 - u / 0.65) + ")";
+      ctx.lineWidth = 5 * (1 - u / 0.65);
+      ctx.beginPath();
+      ctx.arc(0, 0, e.r * (0.6 + 4 * u), 0, Math.PI * 2);
+      ctx.stroke();
+    }
     if (hot) {
       ctx.restore();
       continue;
@@ -278,7 +306,12 @@ function pop(
   }
   const bus = limiter,
     big = strong || combo % 5 === 0,
-    pitch = 1 + Math.min(combo - 1, 9) * 0.059,
+    pitch =
+      1 +
+      Math.min(combo - 1, 9) * 0.059 +
+      (combo >= 5 && !matrix && phase < 0 && !frenzy(performance.now(), start)
+        ? 0.1
+        : 0),
     burst = t + burstMs / 1000;
 
   if (!dirty && playKick(burst, (big ? 1 : 0.82) / Math.sqrt(1 + i))) return;
@@ -453,7 +486,7 @@ async function begin() {
     await ready;
     if (id !== session) return;
     active = true;
-    shoutUntil = 0;
+    cascade = perfectUntil = shoutUntil = 0;
     shakeAt = -Infinity;
     points = combo = best = total = freeze = start = 0;
     last = -1;
@@ -527,6 +560,8 @@ function track(t: number) {
     const dx = h.x - from.x,
       dy = h.y - from.y,
       angle = Math.atan2(dy, dx);
+    const regular = !matrix && phase < 0 && !frenzy(t, start);
+    const reach = regular && combo >= 5 ? 1.38 : 1.16;
     const targets = field
       .filter(
         (b) =>
@@ -534,10 +569,14 @@ function track(t: number) {
           !isFinite(b.pop) &&
           b.y >= innerHeight * 0.13 &&
           b.y <= innerHeight * 0.95 &&
-          sweep(from, h, b) <= (matrix ? b.r * 0.9 : b.r * 1.16 + 12),
+          sweep(from, h, b) <= (matrix ? b.r * 0.9 : b.r * reach + 12),
       )
       .sort((a, b) => (a.x - b.x) * dx + (a.y - b.y) * dy);
-    const matches = targets.filter((b) => b.pose === targetFor[shape]);
+
+    const matches = targets.filter(
+      (b) =>
+        b.pose === targetFor[shape] && (!regular || !b.fan || t - b.born > 125),
+    );
     if (
       !matches.length &&
       targets.length &&
@@ -564,6 +603,21 @@ function track(t: number) {
       total++;
       best = Math.max(best, combo);
       const hot = frenzy(t, start);
+      if (regular && !b.dj) {
+        if ((total === 1 || b.fan) && opening(t, b)) {
+          perfectUntil = t + 620;
+          shout("PERFECT!", t);
+        }
+        if (combo >= 3)
+          for (const f of field)
+            if (f.live && Math.hypot(f.x - b.x, f.y - b.y) < b.r * 5)
+              f.panicUntil = t + 640;
+        if (combo === 10) {
+          cascade = t + 250;
+          freeze = cascade;
+        }
+        if (combo === 15 && sound) unstoppable();
+      }
       if (b.dj)
         showIntro(b.shades ? "matrix" : "disco", t, audio, sound, strike);
       const result = hot ? reward(t, h, b) : undefined;
@@ -577,7 +631,10 @@ function track(t: number) {
       b.pop = t + delay;
       if (matrix) fire(h, b.pop + burstMs);
       b.angle = angle;
-      b.power = (strong ? 1.4 : 1) + (hot ? 0.2 : 0);
+      b.power =
+        (regular && combo >= 5 ? 0.24 : 0) +
+        (strong ? 1.4 : 1) +
+        (hot ? 0.2 : 0);
       freeze = Math.max(freeze, b.pop + (strong ? 86 : 32));
       shakeAngle = angle;
       shakeAt = b.pop;
@@ -609,7 +666,7 @@ function track(t: number) {
     }
   }
 }
-text("clock", demo ? "00:18" : "01:00");
+text("clock", demo ? "00:18" : "00:45");
 if (demo)
   text(
     "cam",
@@ -618,7 +675,7 @@ if (demo)
 el("cam").onclick = begin;
 el("reset").onclick = () => {
   finish();
-  text("clock", demo ? "00:18" : "01:00");
+  text("clock", demo ? "00:18" : "00:45");
   text("score", "0 PTS");
   text("cam", "开始挑战");
   (el("bar").firstElementChild as HTMLElement).style.width = "100%";
@@ -643,6 +700,7 @@ function tick() {
       return;
     }
     if (transition) {
+      cascade = 0;
       start += transition.elapsed;
       effects.length = 0;
       clearMess();
@@ -659,6 +717,32 @@ function tick() {
       ? Math.max(0, duration - (t - start) / 1000)
       : duration;
     const fever = frenzy(t, start);
+    if (cascade && t >= cascade) {
+      cascade = 0;
+      if (!fever && remaining > 0) {
+        let n = 0;
+        for (const b of field) {
+          if (
+            !b.live ||
+            b.dj ||
+            isFinite(b.pop) ||
+            b.color === cocoa ||
+            b.y < innerHeight * 0.13 ||
+            b.y > innerHeight * 0.95
+          )
+            continue;
+          const delay = n++ * 18;
+          b.pop = t + delay;
+          b.power = 1.42;
+          points += 100;
+          total++;
+          pop(n, false, b.pose, delay, true);
+          effects.push({ ...b, time: b.pop, score: 100, chain: 10 });
+          if (n === 6) break;
+        }
+        if (n) shout("CHAIN BURST!", t);
+      }
+    }
     if (t >= shoutUntil) text("feedback", "");
     for (const e of effects)
       if (!e.fired && t >= e.time + burstMs) {
@@ -678,7 +762,7 @@ function tick() {
           text("feedback", "");
         }
         fountains(t, remaining);
-      } else flow(t, t < freeze, false);
+      } else flow(t, t < freeze, start, hit);
     }
     if (remaining > 0)
       try {
@@ -688,12 +772,7 @@ function tick() {
         requestAnimationFrame(tick);
         return;
       }
-    text(
-      "clock",
-      Math.ceil(remaining) === 60
-        ? "01:00"
-        : "00:" + String(Math.ceil(remaining)).padStart(2, "0"),
-    );
+    text("clock", "00:" + String(Math.ceil(remaining)).padStart(2, "0"));
     text("score", points + " PTS");
     if (t - hit > 1550) combo = 0;
     text(
