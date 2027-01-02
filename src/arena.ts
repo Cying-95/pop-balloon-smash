@@ -1,4 +1,4 @@
-import { matrix, responses, resisted } from "./matrix";
+import { matrix, responses } from "./matrix";
 import { phase, bounce, cueAge } from "./club";
 import { burstMs, reduced } from "./impact";
 import * as T from "three";
@@ -518,15 +518,9 @@ export function draw(
     bot.rotation.z = side * (0.65 + spring * 0.33);
     for (const f of poses[Math.max(0, cursor.pose)].children)
       if (f instanceof T.Group) f.scale.y = 1 + 0.25 * spring;
-    // Keep collision and reticle live. Only the wrist trails on approach.
-    const prior =
-      cursor === resisted ? cursor.trail.find((v) => t - v.t < 90) : undefined;
-    const dx = prior ? prior.x - cursor.x : 0,
-      dy = prior ? prior.y - cursor.y : 0;
-    const drag = Math.min(0.7, (k * 0.5) / (unit * Math.hypot(dx, dy) || 1));
     bot.position.set(
-      (cursor.x + dx * drag) * unit - 6 + side * k * 0.87,
-      height / 2 - (cursor.y + dy * drag) * unit - k * 1.17,
+      cursor.x * unit - 6 + side * k * 0.87,
+      height / 2 - cursor.y * unit - k * 1.17,
       4,
     );
     bot.scale.set(side * k, k, k);

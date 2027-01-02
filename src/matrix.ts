@@ -13,7 +13,83 @@ let layer: HTMLCanvasElement | undefined,
   lastFrame = 0,
   nextSpawn = 0,
   lockStart = 0;
-export let resisted: Cursor | undefined;
+const beat = 330;
+let pulse: { x: number; y: number; r: number; start: number } | undefined;
+let owner: Cursor | undefined;
+// Limit inward travel only. Moving away always releases the hand immediately.
+export function approach(
+  h: Cursor,
+  x: number,
+  y: number,
+  t: number,
+  gap: number,
+  alpha: number,
+) {
+  if (!matrix || reduced || owner !== h || !locked || isFinite(locked.pop))
+    return alpha;
+  const age = t - lockStart;
+  const dx = x - h.x,
+    dy = y - h.y;
+  if (
+    age >= 2 * beat ||
+    dx * (locked.x - h.x) + dy * (locked.y - h.y) <= 0 ||
+    Math.hypot(x - locked.x, y - locked.y) > 2.1 * locked.r
+  )
+    return alpha;
+  const cap = (locked.r * 1.55 * Math.min(65, gap)) / 1000;
+  const slow = Math.min(alpha, cap / (Math.hypot(dx, dy) || 1));
+  return slow + (alpha - slow) * Math.max(0, (age - 510) / 150);
+}
+function drawPulse(c: CanvasRenderingContext2D, t: number) {
+  if (!pulse) return;
+  const { x, y, r, start } = pulse;
+  const u = (t - start) / 460;
+  c.save();
+  if (u < 1 && !reduced) {
+    c.globalCompositeOperation = "lighter";
+    const radius = r * (0.7 + 6 * (1 - (1 - u) ** 2));
+    const gradient = c.createRadialGradient(x, y, radius * 0.72, x, y, radius);
+    gradient.addColorStop(0, "transparent");
+    gradient.addColorStop(0.9, "#21ffb566");
+    gradient.addColorStop(1, "#defff8");
+    c.globalAlpha = 0.8 * (1 - u) ** 2;
+    c.fillStyle = gradient;
+    c.beginPath();
+    c.arc(x, y, radius, 0, 2 * Math.PI);
+    c.fill();
+  }
+  if (locked && owner && !isFinite(locked.pop) && t - lockStart < beat * 2) {
+    const f = (t - lockStart) / beat;
+    const part = f % 1;
+    c.globalCompositeOperation = "source-over";
+    const size = Math.max(22, r * 0.58);
+    const side = owner.x < locked.x ? 1 : -1;
+    const offset = locked.x + side * 1.38 * r;
+    c.translate(
+      Math.max(size, Math.min(innerWidth - size, offset)),
+      locked.y - r * 0.82,
+    );
+    c.globalAlpha = reduced ? 1 : Math.min(1, (1 - part) * 5);
+    const scale = reduced ? 1 : 1 + 0.48 * Math.exp(-part * 6);
+    c.scale(scale, scale);
+    c.fillStyle = "#021c19";
+    c.strokeStyle = "#76ffce";
+    c.lineWidth = 2;
+    c.beginPath();
+    c.arc(0, 0, size * 0.72, 0, Math.PI * 2);
+    c.fill();
+    c.beginPath();
+    c.arc(0, 0, size * 0.72, -Math.PI / 2, Math.PI * (1.5 - 2 * part));
+    c.stroke();
+    c.font = "900 " + size + "px monospace";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillStyle = "#dbfff2";
+    c.fillText(f < 1 ? "1" : "2", 0, 1);
+  }
+  c.restore();
+}
+
 let locked: Bubble | undefined;
 export const responses = new Map<
   Bubble,
@@ -23,7 +99,8 @@ const shots: { x: number; y: number; time: number; angle: number }[] = [];
 export function setMatrix(on: boolean) {
   matrix = on;
   document.body.classList.toggle("matrix", on);
-  resisted = undefined;
+  owner = undefined;
+  pulse = undefined;
   responses.clear();
   locked = undefined;
   lastFrame = nextSpawn = 0;
@@ -59,10 +136,35 @@ export function volley(t: number, ms: number) {
         pursuer = hand;
       }
     }
+  const close = target && closest < (target === locked ? 2.05 : 1.82);
+  if (!close) {
+    locked = undefined;
+    owner = undefined;
+  } else if (
+    target &&
+    pursuer &&
+    (target !== locked || owner !== pursuer) &&
+    (!pulse || t - pulse.start > 700)
+  ) {
+    locked = target;
+    owner = pursuer;
+    lockStart = t;
+    pulse = { x: pursuer.x, y: pursuer.y, r: radius, start: t };
+    for (const other of live) {
+      if (other === target) continue;
+      const dx = other.x - pulse.x,
+        dy = other.y - pulse.y,
+        d = Math.hypot(dx, dy) || 1;
+      const impulse =
+        radius * Math.max(0, 1 - d / (radius * 7)) * (reduced ? 3 : 16);
+      other.kickX += (dx / d) * impulse;
+      other.kickY += (dy / d) * impulse;
+    }
+  }
   for (const b of live) {
     const focused = b === target && pursuer;
-    if (focused && locked !== b) lockStart = t;
-    const age = t - lockStart;
+
+    const age = locked === b ? t - lockStart : Infinity;
     const pressure = focused ? Math.min(1, (3.05 - closest) / 1.5) : 0;
     const react = responses.get(b)!;
     react.amount +=
@@ -78,10 +180,10 @@ export function volley(t: number, ms: number) {
         b.kickY = -react.y * radius * 4;
       }
     }
-    const rate = focused && age < 490 ? 0.19 : 1;
+    const rate = focused && age < beat * 2 ? 0.09 : 1;
     b.r = radius;
     const dodge =
-      focused && age < 320 && !reduced ? pressure * radius * 1.85 : 0;
+      focused && age < 320 && !reduced ? pressure * radius * 0.76 : 0;
     b.x += (rate * b.vx + b.kickX - react.x * dodge) * dt;
     b.y += (rate * b.vy + b.kickY - react.y * dodge) * dt;
     b.kickX *= Math.exp(-7 * dt);
@@ -106,9 +208,6 @@ export function volley(t: number, ms: number) {
     b.x = Math.max(left, Math.min(w - left, b.x));
     b.y = Math.max(top, Math.min(bottom, b.y));
   }
-  resisted =
-    !reduced && t - lockStart < 390 && closest > 1.05 ? pursuer : undefined;
-  locked = target;
   if (live.length < (w < h ? 4 : 5) && ms >= nextSpawn) {
     const b = field.find((b) => !b.live);
     if (b) {
@@ -197,6 +296,7 @@ export function shot(x: number, y: number, time: number, angle: number) {
   if (!reduced) shots.push({ x, y, time, angle });
 }
 export function tracers(c: CanvasRenderingContext2D, t: number) {
+  drawPulse(c, t);
   while (shots.length && t - shots[0].time > 560) shots.shift();
   for (const s of shots) {
     const u = (t - s.time) / 560;

@@ -1,4 +1,4 @@
-import { matrixDemo, matrix, shot, tracers } from "./matrix";
+import { matrixDemo, matrix, approach, shot, tracers } from "./matrix";
 import {
   demo,
   duration,
@@ -424,7 +424,9 @@ function track(t: number) {
     const gap = t - h.seen,
       d = distance(h);
     const fresh = gap > 190 || d > Math.hypot(innerWidth, innerHeight) * 0.55;
-    const alpha = fresh ? 1 : 1 - Math.exp(-gap / (d > 22 ? 10 : 40));
+    const alpha = fresh
+      ? 1
+      : approach(h, x, y, t, gap, 1 - Math.exp(-gap / (d > 22 ? 10 : 40)));
     const from = { x: h.x, y: h.y },
       prev = h.pose;
     h.x += (x - h.x) * alpha;
