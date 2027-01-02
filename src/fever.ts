@@ -60,7 +60,7 @@ export function fountains(t: number, remaining: number) {
     const slots = field.filter((b) => !b.live);
     if (slots.length < 2) break;
     const dirtySide =
-      Math.random() < (remaining < 5 ? 0.44 : 0.32)
+      Math.random() < (remaining < 5 ? 0.38 : 0.28)
         ? Math.floor(Math.random() * 2)
         : -1;
     // Three neighboring bubbles share a pose so one sweep can pop a whole fan.

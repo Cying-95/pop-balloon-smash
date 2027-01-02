@@ -1,28 +1,58 @@
 import type { Bubble } from "./flow";
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
+let previous = -1;
 function stain(b: Bubble, time: number) {
-  const r = Math.min(innerHeight, innerWidth) * 0.175;
+  // Pick a different profile on each hit. Bake randomness once so the edges stay stable.
+  const kind =
+    previous < 0
+      ? Math.floor(Math.random() * 4)
+      : (previous + 1 + Math.floor(Math.random() * 3)) % 4;
+  previous = kind;
+  const r = Math.min(innerHeight, innerWidth) * (0.144 + 0.04 * Math.random());
+  const tilt = (Math.random() - 0.5) * 0.85;
+  const width = [1.24, 0.72, 1, 0.9][kind],
+    height = [0.55, 1.07, 0.82, 0.74][kind];
+  const phase = Math.random() * Math.PI * 2;
+  const lobes = [5, 3, 11, 6][kind];
+  const sign = Math.random() < 0.5 ? -1 : 1;
+  const delay = 0.38 + 0.44 * Math.random();
+  const project = (a: number, d: number) => {
+    const u = Math.cos(a) * d * width,
+      v = Math.sin(a) * d * height;
+    return { x: u + tilt * v, y: v };
+  };
   const x = Math.max(r, Math.min(innerWidth - r, b.x)),
     y = Math.max(r * 1.35, Math.min(innerHeight - r * 1.55, b.y));
-  const dots = Array.from({ length: 26 }, (_, i) => {
-    const a = i * 2.4,
-      d = 0.9 + Math.random() * 1.15;
+  const dots = Array.from({ length: [15, 10, 32, 22][kind] }, () => {
+    const a =
+      kind === 3
+        ? phase + (Math.random() - 0.5) * 1.9
+        : Math.random() * Math.PI * 2;
     return {
-      x: Math.cos(a) * d,
-      y: Math.sin(a) * d * 0.79,
-      r: 0.025 + Math.random() ** 2 * 0.14,
+      ...project(a, 0.84 + Math.random() * 1.25),
+      r: 0.018 + Math.random() ** 2 * (kind === 1 ? 0.21 : 0.125),
     };
   });
-  const edge = Array.from({ length: 36 }, (_, i) => {
-    const a = (i * Math.PI) / 18,
-      d = i % 3 === 0 ? 1 + Math.random() * 0.6 : 0.65 + Math.random() * 0.17;
-    return { x: Math.cos(a) * d, y: Math.sin(a) * d * 0.8 };
+  const edge = Array.from({ length: 60 }, (_, i) => {
+    const a = (i * Math.PI) / 30;
+    const ray =
+      Math.max(0, Math.cos(lobes * a + phase)) ** (kind === 2 ? 4 : 2);
+    const fan = kind === 3 ? 0.54 * Math.max(0, Math.cos(a - phase)) ** 4 : 0;
+    return project(
+      a,
+      0.65 +
+        0.1 * Math.sin(3 * a + phase) +
+        0.1 * Math.random() +
+        ray * [0.5, 0.24, 0.92, 0.31][kind] +
+        fan,
+    );
   });
-  const drips = [-0.54, -0.24, 0.08, 0.39, 0.6].map((x, i) => ({
-    x,
-    w: 0.045 + Math.random() * 0.047,
-    len: [0.8, 1.52, 0.58, 1.24, 0.55][i],
-    lag: Math.random() * 0.4,
+  const count = [5, 2, 4, 3][kind];
+  const drips = Array.from({ length: count }, (_, i) => ({
+    x: width * ((i + 0.25 + Math.random() * 0.5) / count - 0.5),
+    w: 0.04 + Math.random() * (kind === 1 ? 0.095 : 0.055),
+    len: 0.48 + Math.random() * 1.28,
+    lag: Math.random() * 0.52,
   }));
   return (c: CanvasRenderingContext2D, t: number) => {
     const age = (t - time) / 1000;
@@ -30,7 +60,7 @@ function stain(b: Bubble, time: number) {
     if (age >= 3.25) return false;
     const fly = clamp(age / 0.18),
       spread = 1 - (1 - fly) ** 3,
-      flow = Math.max(0, age - 0.6);
+      flow = Math.max(0, age - delay);
     c.save();
     c.translate(
       b.x + (x - b.x) * spread,
@@ -81,8 +111,8 @@ function stain(b: Bubble, time: number) {
     if (age < 0.85) {
       c.save();
       c.translate(0, -0.09 - 0.19 * Math.sin(fly * Math.PI));
-      c.rotate(0.14);
-      c.scale(1, clamp((0.85 - age) / 0.34));
+      c.rotate(tilt);
+      c.scale(sign * width, height * 1.2 * clamp((0.85 - age) / 0.34));
       c.lineCap = "round";
       c.lineJoin = "round";
       c.beginPath();
