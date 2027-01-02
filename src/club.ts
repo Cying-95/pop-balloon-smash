@@ -167,9 +167,10 @@ let score: AudioBuffer | undefined,
 let focused = false;
 let call: AudioBuffer | undefined;
 let voice: AudioBuffer | undefined, playing: AudioBufferSourceNode | undefined;
+const fish = new URLSearchParams(location.search).get("bgm") === "fish";
 const grooveData = demo
   ? null
-  : fetch("./groove.mp3")
+  : fetch(fish ? "./fish.mp3" : "./fizz.mp3")
       .then((r) => r.arrayBuffer())
       .catch(() => null);
 let groove: AudioBuffer | undefined;
@@ -180,9 +181,9 @@ export function startGroove() {
     track = a.createBufferSource(),
     mix = a.createGain();
   track.buffer = groove;
-  // Two bars at 120 BPM while the player finds their first target.
+  // Two bars while the player finds their first target.
   track.loop = true;
-  track.loopEnd = 4;
+  track.loopEnd = 480 / (fish ? 136 : 144);
   mix.gain.value = 0.34;
   track.connect(mix).connect(gain);
   track.start();
@@ -191,8 +192,7 @@ export function startGroove() {
 export function liftGroove() {
   if (!backing) return;
   const { track, mix } = backing;
-  track.loopEnd = 24;
-  track.loopStart = 8;
+  track.loop = false;
   mix.gain.setTargetAtTime(0.69, mix.context.currentTime, 0.18);
 }
 export function fadeGroove() {
