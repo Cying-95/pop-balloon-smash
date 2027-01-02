@@ -1,4 +1,11 @@
 import {
+  bridgeStage,
+  charge,
+  openPortal,
+  transitionFX,
+  release,
+} from "./transitions";
+import {
   loadDJ,
   advanceIntro,
   cancelIntro,
@@ -26,6 +33,8 @@ import {
   startGroove,
   liftGroove,
   fadeGroove,
+  transitionSound,
+  untilFever,
   unstoppable,
   enter,
   schedule,
@@ -120,6 +129,7 @@ import {
 } from "./flow";
 const trail = document.createElement("canvas");
 document.querySelector("#stage")!.after(trail);
+trail.id = "trails";
 const ctx = trail.getContext("2d")!;
 const effects: (Bubble & {
   time: number;
@@ -508,7 +518,7 @@ async function begin() {
     if (id === session) finish("手势识别未就绪，请检查设备及浏览器权限后重试");
   }
 }
-function track(t: number) {
+function track(t: number, passive = false) {
   if (!model || video.readyState < 2 || last === video.currentTime) return;
   last = video.currentTime;
   const detected = model.detectForVideo(video, t).landmarks;
@@ -560,7 +570,7 @@ function track(t: number) {
       h.whoosh = t + 225;
     }
     h.trail.push({ x: h.x, y: h.y, t });
-    if (shape < 0) continue;
+    if (passive || shape < 0) continue;
     const dx = h.x - from.x,
       dy = h.y - from.y,
       angle = Math.atan2(dy, dx);
@@ -624,8 +634,13 @@ function track(t: number) {
         if (combo === 15 && sound) unstoppable();
       }
       if (b.dj) {
-        fadeGroove();
-        showIntro(b.shades ? "matrix" : "disco", t, audio, sound, strike);
+        const mode = b.shades ? "matrix" : "disco";
+        points += 100 + 25 * Math.min(4, combo - 1);
+        openPortal(b, t);
+        fadeGroove(mode);
+        if (!b.shades) transitionSound(false);
+        showIntro(mode, t, audio, sound, strike, 460);
+        return;
       }
       const result = hot ? reward(t, h, b) : undefined;
       if (!hot && h.count >= 2)
@@ -703,19 +718,25 @@ function tick() {
   if (active) {
     const transition = advanceIntro(t);
     if (transition === "waiting") {
+      try {
+        track(t, true);
+      } catch {
+        finish("识别中断，请重新开始");
+      }
+      draw(t, active, Infinity, 0, 0);
+      ctx.clearRect(0, 0, trail.width, trail.height);
+      if (active) transitionFX(ctx, t, true);
       requestAnimationFrame(tick);
       return;
     }
     if (transition) {
       cascade = 0;
       start += transition.elapsed;
+      if (transition.mode === "matrix") transitionSound(true);
       effects.length = 0;
       clearMess();
       for (const h of hands) {
-        h.seen = -Infinity;
-        h.trail = [];
         h.count = 0;
-        h.pose = -1;
       }
       for (const b of field) b.live = false;
       enter(t, transition.mode === "matrix");
@@ -759,12 +780,19 @@ function tick() {
         accent(e.lane, e.x, e.y);
         if (!reduced) ripple(e);
       }
+    const route = matrix ? "matrix" : phase >= 0 ? "disco" : "normal";
+    if (fever && !demo && (matrix || phase >= 0)) bridgeStage();
+    if (!fever) charge(route, untilFever(t, start));
     if (remaining > 0 && !schedule(t, start)) {
       if (fever) {
         if (!document.body.classList.contains("fever")) {
           clearMess();
           combo = 0;
           hit = -Infinity;
+          if (!demo) {
+            release(route, t, true);
+            if (route === "matrix") transitionSound(true);
+          }
           finaleMusic(remaining);
           text("feedback", "");
         }
@@ -818,6 +846,7 @@ function tick() {
   }
   draw(t, active, t - shakeAt, combo, shakeAngle);
   paint(t);
+  if (active) transitionFX(ctx, t);
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);

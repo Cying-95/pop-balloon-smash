@@ -1,3 +1,4 @@
+import { buildup, desaturate } from "./transitions";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { matrix, responses, recoil } from "./matrix";
 import { afterimage, phase, bounce, cueAge } from "./club";
@@ -517,6 +518,7 @@ export function draw(
         shades.visible = active && b.dj && b.shades;
         const tint = active ? b.color : colors[[0, 4, 2][j]];
         skin.color.set(tint);
+        if (desaturate && !b.dj) skin.color.offsetHSL(0, -desaturate, 0);
         skin.emissive.copy(skin.color);
         g.position.set(x, y, main ? 0 : -1);
         const near = hands
@@ -554,6 +556,17 @@ export function draw(
           g.scale.y *= 1 - squashBeat;
           g.scale.x *= 1 + 0.8 * squashBeat;
         }
+        if (active && buildup > 0)
+          g.scale.multiplyScalar(
+            1 +
+              buildup *
+                buildup *
+                (matrix
+                  ? 0.08
+                  : phase >= 0
+                    ? 0.13 + 0.09 * Math.sin(phase * 6.28)
+                    : 0.32),
+          );
         const response = matrix ? responses.get(b) : undefined;
         const fear = response?.amount ?? 0;
         const regular =

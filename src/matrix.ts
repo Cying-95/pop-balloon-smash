@@ -1,3 +1,4 @@
+import { buildup } from "./transitions";
 import {
   field,
   pastels,
@@ -134,7 +135,9 @@ export function setMatrix(on: boolean) {
 export function volley(t: number, ms: number) {
   const w = innerWidth,
     h = innerHeight;
-  const dt = Math.min(0.06, Math.max(0, (ms - lastFrame) / 1000));
+  const dt =
+    Math.min(0.06, Math.max(0, (ms - lastFrame) / 1000)) *
+    (1 - 0.88 * buildup ** 3);
   lastFrame = ms;
   const radius = Math.min(h * 0.106, w * 0.109);
   const live = field.filter((b) => b.live && !isFinite(b.pop));

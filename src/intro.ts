@@ -1,3 +1,4 @@
+import { reveal, release, resetTransitions } from "./transitions";
 const guides = {
   disco: ["DJ MODE", "跟着鼓点，单手左右交替出招"],
   matrix: ["BULLET TIME", "靠近减速 · 出克制手势击破"],
@@ -53,7 +54,10 @@ export function introVolume(on: boolean) {
   if (bus) bus.gain.value = on ? 1 : 0;
 }
 export function cancelIntro() {
+  overlay.getAnimations().forEach((a) => a.cancel());
   current = undefined;
+  resetTransitions();
+  overlay.style.cssText = "";
   overlay.hidden = true;
   analyser = undefined;
   bins.fill(0);
@@ -66,20 +70,22 @@ export function showIntro(
   a: AudioContext | undefined,
   sound: boolean,
   strike?: AudioBuffer,
+  lead = 0,
 ) {
   if (current) return;
-  current = { mode, since: t };
+  current = { mode, since: t + lead };
   overlay.className = mode + "Cue";
   name.textContent = guides[mode][0];
   guide.textContent = guides[mode][1];
   digit.textContent = "3";
   overlay.hidden = false;
+  reveal(overlay, -lead);
   if (mode === "matrix") drawBullet(0);
   if (!a) return;
   bus = a.createGain();
   bus.connect(a.destination);
   introVolume(sound);
-  const base = a.currentTime;
+  const base = a.currentTime + lead / 1000;
   if (mode === "disco" && call) {
     const voice = a.createBufferSource();
     voice.buffer = call;
@@ -120,6 +126,14 @@ export function advanceIntro(t: number) {
   if (!current) return;
   const elapsed = t - current.since;
   if (elapsed < 3000) {
+    reveal(overlay, elapsed);
+    if (elapsed < 0) return "waiting";
+    const exit = Math.max(0, (elapsed - 2800) / 200);
+    overlay.style.opacity = "1";
+    if (!calm.matches) {
+      overlay.style.transform = "scale(" + (1 + exit ** 3 * 0.55) + ")";
+      if (current.mode === "disco") dial.style.rotate = exit * 62 + "deg";
+    }
     if (current.mode === "disco") drawDial(elapsed);
     else drawBullet(elapsed);
     const value = String(3 - Math.floor(elapsed / 1000));
@@ -127,7 +141,20 @@ export function advanceIntro(t: number) {
     return "waiting";
   }
   const mode = current.mode;
+  const scale = overlay.style.transform || "scale(1)";
   cancelIntro();
+  release(mode, t);
+  overlay.hidden = false;
+  const fade = overlay.animate(
+    [
+      { opacity: 1, transform: scale },
+      { opacity: 0, transform: calm.matches ? scale : "scale(1.85)" },
+    ],
+    { duration: 175, easing: "ease-out" },
+  );
+  fade.onfinish = () => {
+    if (!current) overlay.hidden = true;
+  };
   return { mode, elapsed };
 }
 

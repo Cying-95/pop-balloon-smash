@@ -555,3 +555,7 @@ body.matrix {
   padding: 0.35em 1em;
   border-inline: 2px solid #64ffb8;
 }
+body.tracking #stage,
+body.tracking #trails {
+  z-index: 11;
+}

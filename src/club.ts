@@ -1,3 +1,4 @@
+import { buildup } from "./transitions";
 import { feverDemo } from "./fever";
 import { matrixDemo, matrix, inFocus, setMatrix, volley } from "./matrix";
 import { field, hands, pastels } from "./flow";
@@ -96,7 +97,11 @@ function sweep() {
   c.globalCompositeOperation = "lighter";
   for (let j = 0; j < 4; j++) {
     const x = w * (0.095 + j * 0.27);
-    const end = w * (0.5 + 0.45 * Math.sin((phase * Math.PI) / 3 + j * 1.83));
+    const end =
+      w *
+      (0.5 +
+        0.45 *
+          Math.sin((phase * Math.PI) / 3 + j * 1.83 + 6 * buildup * buildup));
     const hue =
       (310 +
         j * 79 +
@@ -195,13 +200,18 @@ export function liftGroove() {
   track.loop = false;
   mix.gain.setTargetAtTime(0.69, mix.context.currentTime, 0.18);
 }
-export function fadeGroove() {
+export function fadeGroove(mode?: "matrix" | "disco") {
   if (!backing) return;
   const { track, mix } = backing,
     now = mix.context.currentTime;
   mix.gain.cancelScheduledValues(now);
-  mix.gain.setTargetAtTime(0, now, 0.045);
-  track.stop(now + 0.24);
+  if (mode)
+    track.playbackRate.exponentialRampToValueAtTime(
+      mode === "matrix" ? 0.35 : 1.45,
+      now + 0.38,
+    );
+  mix.gain.setTargetAtTime(0, now, mode ? 0.17 : 0.045);
+  track.stop(now + (mode ? 0.62 : 0.24));
   backing = undefined;
 }
 const voiceData = fetch("./unstoppable.wav")
@@ -233,6 +243,30 @@ const soundtrack = fetch("./matrix.mp3?v=2")
 const music = fetch("./club.mp3?v=4")
   .then((r) => r.arrayBuffer())
   .catch(() => null);
+const cues = ["scratch", "glass"].map((name) =>
+  fetch("./" + name + ".wav")
+    .then((r) => r.arrayBuffer())
+    .catch(() => null),
+);
+let sounds: (AudioBuffer | undefined)[] = [];
+export function transitionSound(glass: boolean) {
+  const clip = sounds[glass ? 1 : 0];
+  if (!clip || !gain) return;
+  const a = gain.context,
+    s = a.createBufferSource(),
+    mix = a.createGain();
+  s.buffer = clip;
+  mix.gain.value = 0.62;
+  s.connect(mix).connect(gain);
+  s.start();
+}
+export function untilFever(t: number, start: number) {
+  return !start || demo
+    ? Infinity
+    : began < 0
+      ? 27000 - (t - start)
+      : hiddenMs - (t - began);
+}
 export async function prepare(a: AudioContext) {
   gain ??= a.createGain();
   if (!meter) {
@@ -251,6 +285,15 @@ export async function prepare(a: AudioContext) {
     guard.release.value = 0.08;
     gain.connect(guard).connect(a.destination);
   }
+  if (!sounds.length)
+    sounds = await Promise.all(
+      cues.map(async (p) => {
+        const bytes = await p;
+        return bytes
+          ? a.decodeAudioData(bytes.slice(0)).catch(() => undefined)
+          : undefined;
+      }),
+    );
   const data = await grooveData;
   if (data && !groove)
     groove = await a.decodeAudioData(data.slice(0)).catch(() => undefined);
@@ -355,7 +398,8 @@ export function enter(t: number, useMatrix = matrixDemo) {
   if (gain && buffer) {
     source = gain.context.createBufferSource();
     source.buffer = buffer;
-    source.connect(meter ?? gain);
+    level = gain.context.createGain();
+    source.connect(level).connect(meter ?? gain);
     // The first kick in club.mp3 starts 37 ms into the decoded track.
     downbeat = gain.context.currentTime + 0.037;
     source.start(downbeat - 0.037);
@@ -371,6 +415,19 @@ export function frenzy(t: number, start: number) {
 }
 export function schedule(t: number, start: number) {
   if (feverDemo) return false;
+  const left = untilFever(t, start);
+  if (left > 0 && left <= 2000) {
+    const drive = 1 - left / 2000;
+    const track = source ?? backing?.track;
+    if (left < 300 && level)
+      level.gain.setTargetAtTime(0, level.context.currentTime, 0.095);
+    if (track)
+      track.playbackRate.setTargetAtTime(
+        1 + (matrix ? -0.52 : 0.18) * drive,
+        track.context.currentTime,
+        0.06,
+      );
+  }
   const age = t - start;
   if (began >= 0) {
     const ms = t - began;
@@ -381,7 +438,7 @@ export function schedule(t: number, start: number) {
     if (matrix) {
       volley(t, ms);
       const slow = inFocus(t);
-      if (tone && level && slow !== focused) {
+      if (tone && level && left >= 300 && slow !== focused) {
         focused = slow;
         const now = tone.context.currentTime;
         tone.frequency.setTargetAtTime(
@@ -402,7 +459,9 @@ export function schedule(t: number, start: number) {
           ? stamp.contextTime + (t - stamp.performanceTime) / 1000
           : a.currentTime - (a.outputLatency || a.baseLatency || 0);
       if (heard < downbeat && previous < 0) return true;
-      phase = Math.max(phase, ((heard - downbeat) * 1000) / beatMs);
+      const elapsed = (heard - downbeat) * 1000;
+      const ramp = demo ? 0 : Math.max(0, elapsed - hiddenMs + 2000);
+      phase = Math.max(phase, (elapsed + (0.09 * ramp * ramp) / 2000) / beatMs);
     } else phase = Math.max(phase, ms / beatMs);
     rhythm();
     sweep();
