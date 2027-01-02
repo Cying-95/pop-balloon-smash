@@ -482,7 +482,7 @@ body.matrix {
     #210625 url(/deck.png) center/contain no-repeat;
   background-blend-mode: screen, screen, color, normal;
 }
-#ready.discoCue canvas {
+#ready.discoCue canvas:not(.bulletRain) {
   display: block;
   margin: auto;
   width: calc(78 * var(--unit));
@@ -517,4 +517,50 @@ body.matrix {
   margin-top: calc(38 * var(--unit));
   font-size: calc(2.55 * var(--unit));
   color: #f9dbff;
+}
+#ready.matrixCue:not([hidden]) {
+  --u: min(1vh, 0.5625vw);
+  background: #001208 url(/bullet-intro.png) center/contain no-repeat;
+}
+#ready.matrixCue .bulletRain {
+  display: block;
+  margin: auto;
+  width: calc(177.78 * var(--u));
+  height: calc(100 * var(--u));
+}
+.matrixCue .cueDigit:after {
+  display: none;
+}
+.matrixCue .cueName,
+.matrixCue .cueDigit,
+.matrixCue .cueGuide {
+  position: absolute;
+  z-index: 1;
+  color: #effff4;
+}
+.matrixCue .cueName {
+  margin-bottom: calc(48 * var(--u));
+  font-size: calc(7 * var(--u));
+  letter-spacing: -0.045em;
+  text-shadow: 0 0 18px #00ff88;
+}
+.matrixCue .cueDigit {
+  margin-bottom: calc(6 * var(--u));
+  width: auto;
+  aspect-ratio: auto;
+  box-shadow: none;
+  font: 1000 calc(40 * var(--u))/1 system-ui;
+  background: repeating-linear-gradient(#effffb 0 3px, #84ffc6 3px 5px);
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 0 1.5vh #00ea7977);
+}
+.matrixCue .cueGuide {
+  margin-top: calc(78 * var(--u));
+  font-size: calc(3.6 * var(--u));
+  text-shadow: 0 2px 6px black;
+  background: #00160bd9;
+  padding: 0.35em 1em;
+  border-inline: 2px solid #64ffb8;
 }
