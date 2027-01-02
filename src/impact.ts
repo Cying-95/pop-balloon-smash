@@ -82,3 +82,42 @@ export function impact(
   }
   c.restore();
 }
+
+// The white core follows the strike. Two delayed spectral copies peel away.
+export function laser(
+  c: CanvasRenderingContext2D,
+  ms: number,
+  r: number,
+  angle: number,
+) {
+  const t = (ms - burstMs) / 410;
+  if (t < 0 || t >= 1) return;
+  c.save();
+  c.globalCompositeOperation = "lighter";
+  c.rotate(angle);
+  const sweep = reduced ? 0 : 1 - (1 - t) ** 4;
+  for (const side of [-1, 1, 0]) {
+    const color = side < 0 ? "#10efff" : side ? "#ff20c5" : "#fff9ff";
+    const length = r * (1.2 + sweep * (side ? 2.3 : 3.1));
+    c.save();
+    c.translate(0, side * r * (0.08 + 0.8 * sweep));
+    c.rotate(side * sweep * 0.15);
+    const beam = c.createLinearGradient(-length, 0, length, 0);
+    beam.addColorStop(0, "transparent");
+    beam.addColorStop(0.38, color);
+    beam.addColorStop(0.62, color);
+    beam.addColorStop(1, "transparent");
+    c.fillStyle = beam;
+    for (const width of [0.46, 0.16, 0.044]) {
+      const h = r * width * (1 - t);
+      c.globalAlpha =
+        (1 - t) ** (side ? 1.6 : 3) *
+        (width > 0.2 ? 0.16 : width > 0.1 ? 0.43 : 1);
+      c.beginPath();
+      c.ellipse(0, 0, length, h, 0, 0, 2 * Math.PI);
+      c.fill();
+    }
+    c.restore();
+  }
+  c.restore();
+}

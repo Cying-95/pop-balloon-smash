@@ -39,7 +39,7 @@ function drawDial(ms: number) {
       ? 0
       : bins[2 + Math.floor(65 * Math.abs(Math.sin((i * Math.PI) / 36)))] / 255;
     c.fillStyle =
-      Math.sin(t * 1.85 + ((i + 1) * Math.PI) / 72) < 0 ? "#ce94ff" : "#ff72ce";
+      Math.sin(t * 1.85 + ((i + 1) * Math.PI) / 72) < 0 ? "#87eaff" : "#ff72ce";
     c.shadowColor = c.fillStyle;
     c.shadowBlur = 7;
     const len = 9 + 12 * (1 + Math.sin(i * 0.46 + t * 8)) + level * 65;

@@ -500,23 +500,8 @@ export function lights(c: CanvasRenderingContext2D) {
     const u = phase - beat,
       fade = (1 - u) ** 2,
       spread = 1 - fade;
-    glow(x, y, r * 1.7, "#fff0aa", Math.exp(-10 * u));
-    glow(x, y - r * spread, r * 0.43, "#ffac49", fade * 0.8, 3);
-    ring(x, y, r * (0.55 + 1.38 * spread), "#ff80db", fade);
-    ring(x, y, r * (0.32 + 1.24 * spread), "#fff6bb", fade);
-    for (let j = 0; j < 9; j++) {
-      const a = j * 2.4 + beat,
-        d = r * (0.5 + spread * (1 + (j % 3) * 0.44));
-      c.save();
-      c.translate(x + d * Math.cos(a), y + d * Math.sin(a) - r * u * 0.6);
-      c.rotate(a + u * 2);
-      c.globalAlpha = fade;
-      c.fillStyle = "#fff4bc";
-      const s = r * 0.18 * (1 - u);
-      c.fillRect(-s, -s * 0.14, s * 2, s * 0.28);
-      c.fillRect(-s * 0.14, -s, s * 0.28, s * 2);
-      c.restore();
-    }
+    glow(x, y, r * 1.55, "#ddaaff", 0.65 * fade);
+    ring(x, y, r * (0.6 + 1.2 * spread), "#ff80db", fade * 0.7);
   }
   c.restore();
 }

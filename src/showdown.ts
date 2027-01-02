@@ -33,7 +33,7 @@ import {
   finaleMusic,
   frenzy,
 } from "./club";
-import { impact, burstMs, reduced } from "./impact";
+import { laser, impact, burstMs, reduced } from "./impact";
 import { ripple, cocoa } from "./flow";
 import { splat, paintMess, clearMess } from "./mess";
 import { targetFor } from "./flow";
@@ -208,7 +208,9 @@ function paint(t: number) {
     ctx.save();
     ctx.translate(e.x, e.y);
     ctx.globalAlpha = Math.min(1, (1 - u) * 3);
-    impact(ctx, t - e.time, e.r, e.angle, e.color, e.chain, e.pose, e.power);
+    if (phase >= 0) laser(ctx, t - e.time, e.r, e.angle);
+    else
+      impact(ctx, t - e.time, e.r, e.angle, e.color, e.chain, e.pose, e.power);
     if (hot) {
       ctx.restore();
       continue;

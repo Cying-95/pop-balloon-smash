@@ -477,8 +477,8 @@ body.matrix {
   --unit: min(1vh, 0.5625vw);
   background:
     radial-gradient(ellipse at 49% 49%, #480b6044 18%, transparent 50%),
-    linear-gradient(125deg, #a637ef44, #40086933 45%, #e6159444),
-    linear-gradient(150deg, #ab44f6b5, #9928eaeb 45%, #ff3eb2c9),
+    linear-gradient(125deg, #fa38bd18, #750b9844 45%, #67159722),
+    linear-gradient(150deg, #ff6eb500, #9928ea77 40%, #bd39fa55 63%, #37e8ff08),
     #210625 url(/deck.png) center/contain no-repeat;
   background-blend-mode: screen, screen, color, normal;
 }

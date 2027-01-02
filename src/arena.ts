@@ -640,7 +640,7 @@ export function draw(
     );
     const { wave, bits, halves } = bursts[i];
     const u = (elapsed - burstMs) / 485;
-    wave.visible = visible && burst && u < 1;
+    wave.visible = phase < 0 && visible && burst && u < 1;
     for (const { half, plane, skin, sign } of halves) {
       half.visible =
         wave.visible && p === 1 && u < 0.78 && !reduced && b.color !== cocoa;
