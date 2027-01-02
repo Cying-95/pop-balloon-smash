@@ -52,12 +52,12 @@ import { splat, paintMess, clearMess } from "./mess";
 import { targetFor } from "./flow";
 let sound = true;
 let cascade = 0,
-  perfectUntil = 0;
+  firstPopUntil = 0;
 let shoutUntil = 0,
   shakeAngle = 0,
   shakeAt = -Infinity;
 function shout(label: string, t: number) {
-  if (t < perfectUntil && label !== "PERFECT!") return;
+  if (t < firstPopUntil && label !== "POP!") return;
   el("feedback")
     .getAnimations()
     .forEach((a) => a.cancel());
@@ -118,15 +118,7 @@ let model: HandLandmarker | undefined,
   best = 0,
   total = 0,
   freeze = 0;
-import {
-  field,
-  flow,
-  opening,
-  hands,
-  resetFlow,
-  sweep,
-  type Bubble,
-} from "./flow";
+import { field, flow, hands, resetFlow, sweep, type Bubble } from "./flow";
 const trail = document.createElement("canvas");
 document.querySelector("#stage")!.after(trail);
 trail.id = "trails";
@@ -181,6 +173,22 @@ function paint(t: number) {
   if (matrix) tracers(ctx, t);
   paintMess(ctx, t);
   beacon(ctx, t);
+  if (!start && !demo) {
+    ctx.save();
+    ctx.strokeStyle = "#fff";
+    ctx.shadowColor = "#ff87bf";
+    ctx.shadowBlur = 12;
+    ctx.lineWidth = 3;
+    const pulse = (1 - Math.cos(t * 0.01508)) / 2;
+    ctx.globalAlpha = 0.85 - pulse * 0.5;
+    for (const b of field) {
+      if (!b.live || !hands.some(h => t - h.seen < 170 && targetFor[h.pose] === b.pose)) continue;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r * (1.35 + pulse * 0.16), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   ctx.lineCap = "round";
   for (const h of hands) {
     h.trail = h.trail.filter((v) => t - v.t < 195);
@@ -499,7 +507,7 @@ async function begin() {
     await ready;
     if (id !== session) return;
     active = true;
-    cascade = perfectUntil = shoutUntil = 0;
+    cascade = firstPopUntil = shoutUntil = 0;
     shakeAt = -Infinity;
     points = combo = best = total = freeze = start = 0;
     last = -1;
@@ -587,10 +595,7 @@ function track(t: number, passive = false) {
       )
       .sort((a, b) => (a.x - b.x) * dx + (a.y - b.y) * dy);
 
-    const matches = targets.filter(
-      (b) =>
-        b.pose === targetFor[shape] && (!regular || !b.fan || t - b.born > 125),
-    );
+    const matches = targets.filter((b) => b.pose === targetFor[shape]);
     if (
       !matches.length &&
       targets.length &&
@@ -619,9 +624,9 @@ function track(t: number, passive = false) {
       best = Math.max(best, combo);
       const hot = frenzy(t, start);
       if (regular && !b.dj) {
-        if ((total === 1 || b.fan) && opening(t, b)) {
-          perfectUntil = t + 620;
-          shout("PERFECT!", t);
+        if (total === 1) {
+          firstPopUntil = t + 620;
+          shout("POP!", t);
         }
         if (combo >= 3)
           for (const f of field)

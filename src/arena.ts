@@ -538,8 +538,7 @@ export function draw(
             : undefined);
         if (regular && b.tease && !reduced)
           g.rotation.z += 0.19 * Math.sin(t * 0.012);
-        if (regular && b.fan && !reduced)
-          g.scale.multiplyScalar(0.25 + 0.75 * Math.min(1, (t - b.born) / 210));
+
         const intensity = response?.expression ?? (face ? 1 : 0);
         const flinch = face === "flinch";
         const panic = face === "panic" || flinch || face === "stunned";

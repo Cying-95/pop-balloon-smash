@@ -200,18 +200,41 @@ export function liftGroove() {
   track.loop = false;
   mix.gain.setTargetAtTime(0.69, mix.context.currentTime, 0.18);
 }
+let pulseBus: BiquadFilterNode | undefined;
+function createPulseBus(out: GainNode, hz: number) {
+  pulseBus?.disconnect();
+  pulseBus = out.context.createBiquadFilter();
+  pulseBus.frequency.value = hz;
+  pulseBus.Q.value = -3;
+  pulseBus.connect(out);
+  return pulseBus;
+}
 export function fadeGroove(mode?: "matrix" | "disco") {
   if (!backing) return;
   const { track, mix } = backing,
     now = mix.context.currentTime;
   mix.gain.cancelScheduledValues(now);
-  if (mode)
-    track.playbackRate.exponentialRampToValueAtTime(
-      mode === "matrix" ? 0.35 : 1.45,
-      now + 0.38,
-    );
-  mix.gain.setTargetAtTime(0, now, mode ? 0.17 : 0.045);
-  track.stop(now + (mode ? 0.62 : 0.24));
+  if (mode) {
+    const target = mode === "matrix" ? 0.93 : 156 / (fish ? 136 : 144);
+    track.playbackRate.linearRampToValueAtTime(target, now + 0.68);
+    // Carry a filtered kick through the cue, counting backwards from the drop.
+    if (buffer && gain) {
+      const pulse = createPulseBus(gain, mode === "matrix" ? 175 : 350);
+      const beat = 60 / (mode === "matrix" ? 102 : 156);
+      for (let i = Math.floor(3.46 / beat); i > 0; i--) {
+        const hit = mix.context.createBufferSource(),
+          env = mix.context.createGain();
+        const at = now + 3.46 - i * beat;
+        hit.buffer = buffer;
+        env.gain.setValueAtTime(0.14 + 0.15 / i, at);
+        env.gain.exponentialRampToValueAtTime(0.001, at + 0.17);
+        hit.connect(env).connect(pulse);
+        hit.start(at, 0.034, 0.18);
+      }
+    }
+  }
+  mix.gain.setTargetAtTime(0, now, mode ? 0.38 : 0.14);
+  track.stop(now + (mode ? 1.55 : 0.65));
   backing = undefined;
 }
 const voiceData = fetch("./unstoppable.wav")
@@ -347,17 +370,22 @@ export function volume(on: boolean) {
   if (gain) gain.gain.value = on ? 0.98 : 0;
 }
 let countdownBus: GainNode | undefined;
-function stop() {
+function stop(continueDJ = false) {
+  pulseBus?.disconnect();
+  pulseBus = undefined;
   fadeGroove();
   playing?.stop();
   playing = undefined;
   countdownBus?.disconnect();
   countdownBus = undefined;
-  source?.stop();
-  source = undefined;
+  if (!continueDJ) {
+    source?.stop();
+    source = undefined;
+    level?.disconnect();
+    level = undefined;
+  }
   tone?.disconnect();
-  level?.disconnect();
-  tone = level = undefined;
+  tone = undefined;
   focused = false;
   sampled = -1;
   caption.style.removeProperty("--split");
@@ -370,6 +398,11 @@ export function resetClub() {
   began = -1;
   nextDJ = 10000;
   shadesFirst = Math.random() < 0.5;
+}
+function loopClub(source: AudioBufferSourceNode) {
+  source.loop = true;
+  source.loopStart = 0.037 + (4 * 60) / 156;
+  source.loopEnd = 0.037 + (44 * 60) / 156;
 }
 export function enter(t: number, useMatrix = matrixDemo) {
   if (began >= 0) return;
@@ -402,6 +435,7 @@ export function enter(t: number, useMatrix = matrixDemo) {
     source.connect(level).connect(meter ?? gain);
     // The first kick in club.mp3 starts 37 ms into the decoded track.
     downbeat = gain.context.currentTime + 0.037;
+    if (!demo) loopClub(source);
     source.start(downbeat - 0.037);
   }
 }
@@ -419,11 +453,17 @@ export function schedule(t: number, start: number) {
   if (left > 0 && left <= 2000) {
     const drive = 1 - left / 2000;
     const track = source ?? backing?.track;
-    if (left < 300 && level)
+    if (left < 300 && level && matrix)
       level.gain.setTargetAtTime(0, level.context.currentTime, 0.095);
     if (track)
       track.playbackRate.setTargetAtTime(
-        1 + (matrix ? -0.52 : 0.18) * drive,
+        1 +
+          (matrix
+            ? 78 / 102 - 1
+            : phase >= 0
+              ? 0.06
+              : 156 / (fish ? 136 : 144) - 1) *
+            drive,
         track.context.currentTime,
         0.06,
       );
@@ -432,7 +472,7 @@ export function schedule(t: number, start: number) {
   if (began >= 0) {
     const ms = t - began;
     if (ms >= hiddenMs) {
-      if (phase >= 0 || matrix) stop();
+      if (phase >= 0 || matrix) stop(!demo && phase >= 0);
       return false;
     }
     if (matrix) {
@@ -461,7 +501,7 @@ export function schedule(t: number, start: number) {
       if (heard < downbeat && previous < 0) return true;
       const elapsed = (heard - downbeat) * 1000;
       const ramp = demo ? 0 : Math.max(0, elapsed - hiddenMs + 2000);
-      phase = Math.max(phase, (elapsed + (0.09 * ramp * ramp) / 2000) / beatMs);
+      phase = Math.max(phase, (elapsed + (0.03 * ramp * ramp) / 2000) / beatMs);
     } else phase = Math.max(phase, ms / beatMs);
     rhythm();
     sweep();
@@ -701,22 +741,26 @@ export function finaleMusic(seconds: number) {
     }
   }
   if (!buffer) return;
-  source = a.createBufferSource();
-  source.buffer = buffer;
-  source.loop = true;
-  source.loopStart = (4 * 60) / 156;
-  source.loopEnd = (44 * 60) / 156;
-  source.playbackRate.setValueAtTime(1, now);
+  // DJ and Fever use the same recording. Keep its playback position.
+  const continuing = !!source && !!level;
+  source ??= a.createBufferSource();
+  const mix = level ?? a.createGain();
+  if (!continuing) {
+    source.buffer = buffer;
+    source.connect(mix).connect(gain);
+    loopClub(source);
+    source.start(now);
+  }
+  source.playbackRate.cancelScheduledValues(now);
+  source.playbackRate.setValueAtTime(continuing ? 1.06 : 1, now);
   source.playbackRate.linearRampToValueAtTime(1.1, rush);
   source.playbackRate.linearRampToValueAtTime(1.2, end);
-  const mix = a.createGain();
-  mix.gain.setValueAtTime(call ? 0.25 : 0.58, now);
+  mix.gain.setValueAtTime(continuing ? 1 : 0.19, now);
+  mix.gain.linearRampToValueAtTime(call ? 0.32 : 0.58, now + 0.11);
   mix.gain.linearRampToValueAtTime(0.58, Math.min(now + 1.35, rush));
   mix.gain.linearRampToValueAtTime(0.72, rush);
   mix.gain.linearRampToValueAtTime(0.88, end - 0.16);
   mix.gain.linearRampToValueAtTime(0, end);
-  source.connect(mix).connect(gain);
-  source.start(now);
   source.stop(end);
 }
 
