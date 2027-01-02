@@ -19,6 +19,48 @@ export function cueAge(born: number) {
   return Math.max(0, phase - (born - began) / beatMs);
 }
 let rig: HTMLCanvasElement | undefined;
+// Keep the live WebGL layer aligned with hand tracking. Only the echoes drift.
+const caption = document.querySelector("section")!;
+let ghostPower = 0,
+  sampled = -1;
+const ghosts: HTMLCanvasElement[] = [];
+export function afterimage(stage: HTMLCanvasElement) {
+  if (phase < 0 || reduced) return;
+  if (!ghosts.length) {
+    for (let i = 0; i < 2; i++) {
+      const layer = document.createElement("canvas");
+      layer.className = "club-echo";
+      stage.before(layer);
+      ghosts.push(layer);
+    }
+  }
+  const w = Math.min(800, innerWidth),
+    h = Math.round((w * innerHeight) / innerWidth);
+  // Alternate captures, leaving the previous two poses behind the player.
+  const slot = Math.floor(phase * 10);
+  for (let i = 0; i < 2; i++) {
+    const layer = ghosts[i],
+      sign = i ? 1 : -1;
+    if (layer.width !== w || layer.height !== h) {
+      layer.width = w;
+      layer.height = h;
+    }
+    layer.style.opacity = String(0.52 * ghostPower);
+    layer.style.transform = `translate(${sign * 3.3 * ghostPower}vh,${-sign * 0.9 * ghostPower}vh) scale(${1 + 0.018 * ghostPower})`;
+    if (
+      slot === sampled ||
+      (sampled >= 0 && slot - sampled < 2 && i !== slot % 2)
+    )
+      continue;
+    const ctx = layer.getContext("2d")!;
+    ctx.globalCompositeOperation = "copy";
+    ctx.drawImage(stage, 0, 0, w, h);
+    ctx.globalCompositeOperation = "source-in";
+    ctx.fillStyle = i ? "#ff228f" : "#16faff";
+    ctx.fillRect(0, 0, w, h);
+  }
+  sampled = slot;
+}
 function sweep() {
   if (reduced) return;
   if (!rig) {
@@ -36,9 +78,20 @@ function sweep() {
   c.clearRect(0, 0, w, h);
   const f = phase % 2,
     hit = Math.exp(-6 * f);
-  const dx = 0.0028 * hit * Math.sin(39 * f),
-    dy = 0.004 * hit * Math.cos(32 * f);
-  rig.style.transform = `translate(${100 * dx}%,${100 * dy}%) scale(${1.002 + 0.026 * hit})`;
+  const last = echoes[echoes.length - 1];
+  const age = last ? phase - last.beat : 1;
+  const punch = Math.exp(-5 * age);
+  const side = Math.floor(phase / 2) % 2 ? 1 : -1;
+  const swing = side * hit * Math.cos(14 * f);
+  const recoil =
+    (last && last.x < innerWidth / 2 ? 1 : -1) * punch * Math.cos(23 * age);
+  const dx = 0.82 * swing + 1.16 * recoil;
+  const dy = 0.52 * hit * Math.sin(24 * f) - 0.95 * punch * Math.cos(31 * age);
+  const zoom = 1.006 + 0.042 * hit + 0.056 * punch;
+  rig.style.transform = `translate(${dx}%,${dy}%) rotate(${0.35 * swing + 0.55 * recoil}deg) scale(${zoom})`;
+  const split = Math.min(1, 0.62 * hit + punch);
+  caption.style.setProperty("--split", `${(side * split * 0.62).toFixed(3)}vh`);
+  ghostPower = split;
   c.globalCompositeOperation = "lighter";
   for (let j = 0; j < 4; j++) {
     const x = w * (0.095 + j * 0.27);
@@ -179,6 +232,8 @@ function stop() {
   level?.disconnect();
   tone = level = undefined;
   focused = false;
+  sampled = -1;
+  caption.style.removeProperty("--split");
   phase = -1;
   if (matrix) setMatrix(false);
   document.body.classList.remove("club");

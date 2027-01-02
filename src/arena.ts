@@ -1,6 +1,6 @@
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { matrix, responses, recoil } from "./matrix";
-import { phase, bounce, cueAge } from "./club";
+import { afterimage, phase, bounce, cueAge } from "./club";
 import { burstMs, reduced } from "./impact";
 import * as T from "three";
 const canvas = document.querySelector("canvas")!;
@@ -734,4 +734,5 @@ export function draw(
     bot.translateY(-k * (kick * 0.8 + rack * 0.19));
   });
   renderer.render(scene, camera);
+  afterimage(canvas);
 }

@@ -287,9 +287,14 @@ body.club {
   background: linear-gradient(#ff4bc7, #ffed80);
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0 8px #ee228e);
+  filter: drop-shadow(var(--split, 0px) 0 #ff176cbb)
+    drop-shadow(calc(-1 * var(--split, 0px)) 0 #00efffaa)
+    drop-shadow(0 0 8px #ee228e);
 }
 .club h1 {
+  text-shadow:
+    var(--split, 0px) 0 #ff176cbb,
+    calc(-1 * var(--split, 0px)) 0 #00efffaa;
   color: white;
   -webkit-text-stroke: 0;
   filter: drop-shadow(0 0 7px #ff6035);
@@ -456,4 +461,11 @@ body.matrix {
   .cueDigit:after {
     animation: none;
   }
+}
+.club-echo {
+  display: none;
+}
+.club .club-echo {
+  display: block;
+  mix-blend-mode: screen;
 }
