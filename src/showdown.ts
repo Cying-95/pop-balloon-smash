@@ -1,6 +1,7 @@
 import {
   feverDemo,
   comboDisplay,
+  countdown,
   prankHit,
   resetFever,
   celebrate,
@@ -219,7 +220,10 @@ function paint(t: number) {
     ctx.fillText("+" + e.score, 0, 0);
     ctx.restore();
   }
-  if (hot) comboDisplay(ctx, t);
+  if (hot) {
+    comboDisplay(ctx, t);
+    countdown(ctx, duration - (t - start) / 1000);
+  }
   while (effects.length && t - effects[0].time > 680) effects.shift();
 }
 let strike: AudioBuffer | undefined;
@@ -635,7 +639,7 @@ function tick() {
           clearMess();
           combo = 0;
           hit = -Infinity;
-          finaleMusic();
+          finaleMusic(remaining);
           shout("FEVER!", t);
         }
         fountains(t, remaining);
@@ -660,7 +664,9 @@ function tick() {
     text(
       "mode",
       fever
-        ? "FEVER  •  " + multiplier(t) + "× PTS"
+        ? remaining <= 5
+          ? ""
+          : "FEVER  •  " + multiplier(t) + "× PTS"
         : matrix
           ? "BULLET TIME"
           : phase >= 0

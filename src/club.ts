@@ -162,7 +162,10 @@ export function playKick(when: number, strength: number) {
 export function volume(on: boolean) {
   if (gain) gain.gain.value = on ? 0.98 : 0;
 }
+let countdownBus: GainNode | undefined;
 function stop() {
+  countdownBus?.disconnect();
+  countdownBus = undefined;
   source?.stop();
   source = undefined;
   tone?.disconnect();
@@ -430,16 +433,53 @@ export function lights(c: CanvasRenderingContext2D) {
   c.restore();
 }
 
-export function finaleMusic() {
-  if (!gain || !buffer) return;
-  source = gain.context.createBufferSource();
+export function finaleMusic(seconds: number) {
+  if (!gain) return;
+  const a = gain.context,
+    now = a.currentTime,
+    end = now + seconds;
+  const rush = Math.max(now, end - 5);
+  countdownBus = a.createGain();
+  countdownBus.connect(gain);
+  // Pre-schedule the five cues so camera processing cannot skip a beat.
+  for (let digit = 5; digit >= 1; digit--) {
+    const at = end - digit;
+    if (at < now - 0.1) continue;
+    for (const low of [false, true]) {
+      const osc = a.createOscillator(),
+        envelope = a.createGain();
+      const freq = low ? 152 : 760 + (5 - digit) * 115;
+      osc.frequency.setValueAtTime(freq, at);
+      osc.frequency.exponentialRampToValueAtTime(
+        low ? 48 : freq * 1.05,
+        at + 0.105,
+      );
+      envelope.gain.setValueAtTime(0, at);
+      envelope.gain.linearRampToValueAtTime(low ? 0.34 : 0.22, at + 0.004);
+      envelope.gain.exponentialRampToValueAtTime(
+        0.0001,
+        at + (digit === 1 ? 0.46 : 0.295),
+      );
+      osc.connect(envelope).connect(countdownBus);
+      osc.start(at);
+      osc.stop(at + 0.47);
+    }
+  }
+  if (!buffer) return;
+  source = a.createBufferSource();
   source.buffer = buffer;
   source.loop = true;
   source.loopStart = (4 * 60) / 156;
   source.loopEnd = (44 * 60) / 156;
-  source.playbackRate.value = 1.045;
-  const mix = gain.context.createGain();
-  mix.gain.value = 0.58;
+  source.playbackRate.setValueAtTime(1, now);
+  source.playbackRate.linearRampToValueAtTime(1.1, rush);
+  source.playbackRate.linearRampToValueAtTime(1.2, end);
+  const mix = a.createGain();
+  mix.gain.setValueAtTime(0.58, now);
+  mix.gain.linearRampToValueAtTime(0.72, rush);
+  mix.gain.linearRampToValueAtTime(0.88, end - 0.16);
+  mix.gain.linearRampToValueAtTime(0, end);
   source.connect(mix).connect(gain);
-  source.start();
+  source.start(now);
+  source.stop(end);
 }

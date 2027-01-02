@@ -1,6 +1,7 @@
 import { cocoa, field, hands, pastels, type Cursor, type XY } from "./flow";
 import { reduced } from "./impact";
 export const feverDemo = new URLSearchParams(location.search).has("fever");
+let dirtyBudget = Math.random();
 let opened = -1,
   next = 0,
   wave = 0,
@@ -13,6 +14,7 @@ const sparks: { x: number; y: number; time: number }[] = [];
 export function resetFever() {
   prank = undefined;
   milestoneAt = -Infinity;
+  dirtyBudget = Math.random();
   opened = -1;
   wave = chain = 0;
   last = boost = -Infinity;
@@ -59,10 +61,10 @@ export function fountains(t: number, remaining: number) {
   while (next <= t) {
     const slots = field.filter((b) => !b.live);
     if (slots.length < 2) break;
-    const dirtySide =
-      Math.random() < (remaining < 5 ? 0.38 : 0.28)
-        ? Math.floor(Math.random() * 2)
-        : -1;
+    // Each wave has two balloons. Carry fractional slots forward to prevent clumps.
+    dirtyBudget += 2 * (remaining <= 5 ? 0.12 : 0.1);
+    const dirtySide = dirtyBudget >= 1 ? Math.floor(Math.random() * 2) : -1;
+    if (dirtySide >= 0) dirtyBudget -= 1;
     // Three neighboring bubbles share a pose so one sweep can pop a whole fan.
     for (let side = 0; side < 2; side++) {
       const fan = Math.floor(wave / 3);
@@ -289,5 +291,43 @@ export function comboDisplay(c: CanvasRenderingContext2D, t: number) {
       c.restore();
     }
   }
+  c.restore();
+}
+
+// Keep the count above the combo and its mascot.
+export function countdown(c: CanvasRenderingContext2D, remaining: number) {
+  if (remaining <= 0 || remaining > 5) return;
+  const digit = Math.ceil(remaining),
+    u = digit - remaining;
+  const size = Math.min(innerWidth * 0.115, innerHeight * 0.122);
+  const bounce = reduced ? 0 : Math.exp(-6 * u) * Math.cos(18 * u);
+  c.save();
+  c.translate(innerWidth / 2, innerHeight * 0.222 - size * bounce * 0.14);
+  c.scale(size * (1 + 0.26 * bounce), size * (1 + 0.38 * bounce));
+  if (!reduced) {
+    c.strokeStyle = "#fff8be";
+    c.lineWidth = 0.048;
+    c.globalAlpha = (1 - u) ** 3;
+    c.beginPath();
+    c.arc(0, 0, 0.57 + u * 0.78, 0, 2 * Math.PI);
+    c.stroke();
+    c.globalAlpha = 1;
+  }
+  c.scale(0.01, 0.01);
+  c.font = "italic 1000 100px system-ui";
+  c.textAlign = "center";
+  c.lineJoin = "round";
+  const s = String(digit);
+  c.strokeStyle = "#891743";
+  c.lineWidth = 15;
+  c.strokeText(s, 0, 38);
+  c.strokeStyle = "#fff";
+  c.lineWidth = 10;
+  c.strokeText(s, 0, 33);
+  const g = c.createLinearGradient(0, -40, 0, 34);
+  g.addColorStop(0, "#ffce26");
+  g.addColorStop(1, digit <= 2 ? "#e70447" : "#ff5220");
+  c.fillStyle = g;
+  c.fillText(s, 0, 33);
   c.restore();
 }
