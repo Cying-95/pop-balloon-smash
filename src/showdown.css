@@ -365,3 +365,95 @@ body.matrix {
   width: fit-content;
   margin-inline: auto;
 }
+#tools {
+  z-index: 12;
+}
+#ready:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4vh;
+  color: white;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at center, var(--pool), transparent 73%),
+    var(--night);
+}
+.discoCue {
+  --pool: #bc247ebb;
+  --night: #210b38ed;
+  --neon: #ff8fe8;
+}
+.matrixCue {
+  --pool: #008058a6;
+  --night: #00160ff5;
+  --neon: #65ffd4;
+}
+.feverCue {
+  --pool: #fc693cbf;
+  --night: #7f1237ef;
+  --neon: #ffe381;
+}
+.cueName {
+  font: italic 1000 min(10vw, 9vh)/1 system-ui;
+  letter-spacing: 0.06em;
+  color: var(--neon);
+  text-shadow: 0 0 30px var(--pool);
+}
+.cueDigit {
+  width: min(44vw, 40vh);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: #0002;
+  font: italic 1000 min(29vw, 26vh)/1 system-ui;
+  text-shadow: 0 0 3vh var(--neon);
+  box-shadow:
+    inset 0 0 3vh var(--pool),
+    0 0 0 2px #ffffff40;
+  animation: cueBeat 1s ease-out 3;
+}
+.cueDigit:after {
+  content: "";
+  position: absolute;
+  inset: -0.8vh;
+  border-radius: 50%;
+  border: 0.55vh solid var(--neon);
+  border-right-color: transparent;
+  animation: cueSpin 1s linear 3;
+}
+.cueGuide {
+  font-weight: 800;
+  font-size: min(4.7vw, 4.4vh);
+  max-width: 90vw;
+  text-wrap: balance;
+}
+@keyframes cueBeat {
+  0% {
+    transform: scale(1.23);
+  }
+  23% {
+    transform: scale(0.94);
+  }
+  42%,
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes cueSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cueDigit,
+  .cueDigit:after {
+    animation: none;
+  }
+}

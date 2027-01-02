@@ -1,3 +1,4 @@
+import { advanceIntro, cancelIntro, introVolume, showIntro } from "./intro";
 import {
   feverDemo,
   comboDisplay,
@@ -386,6 +387,7 @@ function swish(miss = false) {
 }
 function finish(msg = "石头克剪刀 · 剪刀克布 · 布克石头") {
   session++;
+  cancelIntro();
   resetClub();
   resetFever();
   clearMess();
@@ -447,7 +449,12 @@ async function begin() {
     resetFlow(performance.now());
     if (demo) {
       start = performance.now();
-      if (!feverDemo) enter(start);
+      showIntro(
+        feverDemo ? "fever" : matrixDemo ? "matrix" : "disco",
+        start,
+        audio,
+        sound,
+      );
     }
     effects.length = 0;
     document.body.classList.add("play");
@@ -549,7 +556,7 @@ function track(t: number) {
       total++;
       best = Math.max(best, combo);
       const hot = frenzy(t, start);
-      if (b.dj) enter(t, b.shades);
+      if (b.dj) showIntro(b.shades ? "matrix" : "disco", t, audio, sound);
       const result = hot ? reward(t, h, b) : undefined;
       if (!hot && h.count >= 2)
         shout("×" + h.count + " " + ["SMASH!", "SQUISH!", "SLICE!"][shape], t);
@@ -610,6 +617,7 @@ el("reset").onclick = () => {
 el("sound").onclick = () => {
   sound = !sound;
   volume(sound);
+  introVolume(sound);
   text("sound", sound ? "音效开" : "已静音");
 };
 el("full").onclick = () =>
@@ -620,6 +628,24 @@ addEventListener("pagehide", () => finish());
 function tick() {
   const t = performance.now();
   if (active) {
+    const transition = advanceIntro(t);
+    if (transition === "waiting") {
+      requestAnimationFrame(tick);
+      return;
+    }
+    if (transition) {
+      start += transition.elapsed;
+      effects.length = 0;
+      clearMess();
+      for (const h of hands) {
+        h.seen = -Infinity;
+        h.trail = [];
+        h.count = 0;
+        h.pose = -1;
+      }
+      for (const b of field) b.live = false;
+      if (transition.mode !== "fever") enter(t, transition.mode === "matrix");
+    }
     const remaining = start
       ? Math.max(0, duration - (t - start) / 1000)
       : duration;
@@ -636,6 +662,11 @@ function tick() {
     if (remaining > 0 && !schedule(t, start)) {
       if (fever) {
         if (!document.body.classList.contains("fever")) {
+          if (transition?.mode !== "fever") {
+            showIntro("fever", t, audio, sound);
+            requestAnimationFrame(tick);
+            return;
+          }
           clearMess();
           combo = 0;
           hit = -Infinity;
