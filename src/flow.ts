@@ -126,6 +126,20 @@ export function flow(t: number, slow: boolean, fever: boolean) {
       if (t - b.pop > 610) b.live = false;
       continue;
     }
+    if (b.dj) {
+      const u = (t - b.born) / 1000;
+      if (u >= 6) {
+        b.live = false;
+        continue;
+      }
+      b.y =
+        innerHeight *
+        (0.65 -
+          0.043 * u +
+          0.48 * Math.max(0, 1 - u / 0.7) ** 3 -
+          0.61 * Math.max(0, u - 5) ** 2);
+      continue;
+    }
     const decay = Math.exp(-dt * 8);
     b.x += (b.kickX * (1 - decay)) / 8;
     b.y += (b.kickY * (1 - decay)) / 8;
@@ -151,6 +165,7 @@ export function flow(t: number, slow: boolean, fever: boolean) {
       const dx = a.x - b.x,
         dy = a.y - b.y,
         d = Math.hypot(dx, dy) || 1;
+      if (a.dj || b.dj) continue;
       const push =
         (Math.max(0, (a.r + b.r) * 0.97 - d) * Math.min(0.4, dt * 6)) / d;
       if (push > 0) {
@@ -169,6 +184,19 @@ export function flow(t: number, slow: boolean, fever: boolean) {
       b.y -= dy * push;
     }
   });
+  const special = field.find((b) => b.live && b.dj && !isFinite(b.pop));
+  if (special)
+    for (const other of field) {
+      if (!other.live || other === special || isFinite(other.pop)) continue;
+      const gap = 1.86 * special.r + 1.2 * other.r,
+        dx = other.x - special.x,
+        dy = other.y - special.y;
+      if (Math.hypot(dx, dy) < gap) {
+        const direction = Math.atan2(dy, dx);
+        other.x = special.x + Math.cos(direction) * gap;
+        other.y = special.y + Math.sin(direction) * gap;
+      }
+    }
 }
 export function sweep(a: XY, b: XY, p: XY) {
   const x = b.x - a.x,

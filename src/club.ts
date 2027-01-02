@@ -1,6 +1,6 @@
 import { feverDemo } from "./fever";
 import { matrixDemo, matrix, inFocus, setMatrix, volley } from "./matrix";
-import { field, cocoa, pastels } from "./flow";
+import { field, hands, pastels } from "./flow";
 import { reduced } from "./impact";
 export const demo =
   feverDemo || matrixDemo || new URLSearchParams(location.search).has("disco");
@@ -318,27 +318,53 @@ export function schedule(t: number, start: number) {
     return true;
   }
   if (!start) return false;
-  if (age >= 37000) {
-    for (const b of field) b.dj = false;
-  } else if (
-    age >= nextDJ &&
-    !field.some((b) => b.live && b.dj && !isFinite(b.pop))
-  ) {
-    const b = field.find(
-      (b) =>
-        b.live &&
-        !isFinite(b.pop) &&
-        b.color !== cocoa &&
-        b.y > innerHeight * 0.63 &&
-        b.y < innerHeight * 0.93,
-    );
+  if (age >= nextDJ && age < 37000) {
+    // Reserve an entrance even when every pool slot is occupied.
+    const b =
+      field.find((b) => !b.live) ??
+      field
+        .filter((b) => !isFinite(b.pop) && !b.dj)
+        .sort((a, b) => a.y - b.y)[0];
     if (b) {
-      b.dj = true;
-      b.shades = shadesFirst;
+      const w = innerWidth,
+        h = innerHeight;
+      const clearance = (x: number) =>
+        Math.min(
+          ...hands
+            .filter((hand) => t - hand.seen < 200)
+            .map((hand) => Math.hypot(hand.x - w * x, hand.y - h * 0.65)),
+        );
+      const x =
+        clearance(0.37) > clearance(0.63)
+          ? 0.37
+          : clearance(0.63) > clearance(0.37)
+            ? 0.63
+            : Math.random() < 0.5
+              ? 0.37
+              : 0.63;
+      Object.assign(b, {
+        live: true,
+        dj: true,
+        shades: shadesFirst,
+        pose: Math.floor(Math.random() * 3),
+        color: shadesFirst ? pastels[4] : pastels[2],
+        r: Math.min(w * 0.134, h * 0.116),
+        born: t,
+        pop: Infinity,
+        x: x * w,
+        y: h * 1.13,
+        vx: 0,
+        vy: 0,
+        angle: 0,
+        power: 1,
+        lane: 0,
+        wobble: 0,
+        kickX: 0,
+        kickY: 0,
+        miss: -Infinity,
+      });
       shadesFirst = !shadesFirst;
-      b.r *= 1.22;
-      b.vy = -innerHeight * 0.105;
-      nextDJ = age + 10500;
+      nextDJ = nextDJ === 15000 ? 26000 : Infinity;
     }
   }
   return false;
@@ -508,4 +534,41 @@ export function finaleMusic(seconds: number) {
   source.connect(mix).connect(gain);
   source.start(now);
   source.stop(end);
+}
+
+export function beacon(c: CanvasRenderingContext2D, t: number) {
+  const b = field.find((b) => b.live && b.dj && !isFinite(b.pop));
+  if (!b) return;
+  const age = t - b.born,
+    r = b.r;
+  const color = b.shades ? "#006457" : "#9d237a";
+  c.save();
+  c.translate(b.x, b.y);
+  const radius = r * (1.48 + (reduced ? 0 : 0.045 * Math.sin(age * 0.007)));
+  c.shadowColor = b.shades ? "#34ffc1" : "#ff48cd";
+  c.shadowBlur = 12;
+  for (const [width, stroke] of [
+    [6, color],
+    [3, "white"],
+  ] as const) {
+    c.lineWidth = width;
+    c.strokeStyle = stroke;
+    c.beginPath();
+    c.arc(0, 0, radius, 0, Math.PI * 2);
+    c.stroke();
+  }
+  c.shadowBlur = 0;
+  const size = Math.max(13, Math.min(24, r * 0.285));
+  const label = b.shades ? "墨镜 · MATRIX" : "耳机 · DISCO";
+  c.font = "900 " + size + "px system-ui";
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  const w = c.measureText(label).width + size * 1.5;
+  c.fillStyle = color;
+  c.beginPath();
+  c.roundRect(-w / 2, -radius - size * 0.95, w, size * 1.75, size);
+  c.fill();
+  c.fillStyle = "white";
+  c.fillText(label, 0, -radius);
+  c.restore();
 }

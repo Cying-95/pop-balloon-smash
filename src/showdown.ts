@@ -21,6 +21,7 @@ import {
   schedule,
   accent,
   lights,
+  beacon,
   phase,
   resetClub,
   finaleMusic,
@@ -147,6 +148,7 @@ function paint(t: number) {
   lights(ctx);
   if (matrix) tracers(ctx, t);
   paintMess(ctx, t);
+  beacon(ctx, t);
   ctx.lineCap = "round";
   for (const h of hands) {
     h.trail = h.trail.filter((v) => t - v.t < 195);
