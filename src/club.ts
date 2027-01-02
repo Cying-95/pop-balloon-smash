@@ -165,6 +165,10 @@ let score: AudioBuffer | undefined,
   level: GainNode | undefined;
 let focused = false;
 let call: AudioBuffer | undefined;
+let zap: AudioBuffer | undefined;
+const zapData = fetch("./dj-zap.wav")
+  .then((r) => r.arrayBuffer())
+  .catch(() => null);
 const callData = fetch("./fever-call.wav")
   .then((r) => r.arrayBuffer())
   .catch(() => null);
@@ -192,6 +196,9 @@ export async function prepare(a: AudioContext) {
     guard.release.value = 0.08;
     gain.connect(guard).connect(a.destination);
   }
+  const zapBytes = await zapData;
+  if (zapBytes && !zap)
+    zap = await a.decodeAudioData(zapBytes.slice(0)).catch(() => undefined);
   const bytesCall = await callData;
   if (bytesCall && !call)
     call = await a.decodeAudioData(bytesCall.slice(0)).catch(() => undefined);
@@ -217,6 +224,19 @@ export function playKick(when: number, strength: number) {
   envelope.gain.exponentialRampToValueAtTime(0.0001, when + 0.174);
   kick.connect(envelope).connect(gain);
   kick.start(when, 0.034, 0.175);
+  if (zap) {
+    const fx = a.createBufferSource(),
+      mix = a.createGain();
+    fx.buffer = zap;
+    fx.playbackRate.setValueAtTime(
+      1.18 + 0.09 * Math.sin(Math.floor(phase / 2) * 2.4),
+      when,
+    );
+    fx.playbackRate.exponentialRampToValueAtTime(0.84, when + 0.24);
+    mix.gain.value = 0.74 * strength;
+    fx.connect(mix).connect(gain);
+    fx.start(when);
+  }
   return true;
 }
 export function volume(on: boolean) {

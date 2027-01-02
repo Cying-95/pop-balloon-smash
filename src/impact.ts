@@ -83,41 +83,61 @@ export function impact(
   c.restore();
 }
 
-// The white core follows the strike. Two delayed spectral copies peel away.
+// Stable bolt geometry per strike, with a fast outward attack and fading forks.
 export function laser(
   c: CanvasRenderingContext2D,
   ms: number,
   r: number,
   angle: number,
 ) {
-  const t = (ms - burstMs) / 410;
+  const t = (ms - burstMs) / 380;
   if (t < 0 || t >= 1) return;
   c.save();
   c.globalCompositeOperation = "lighter";
-  c.rotate(angle);
-  const sweep = reduced ? 0 : 1 - (1 - t) ** 4;
-  for (const side of [-1, 1, 0]) {
-    const color = side < 0 ? "#10efff" : side ? "#ff20c5" : "#fff9ff";
-    const length = r * (1.2 + sweep * (side ? 2.3 : 3.1));
+  const reach = reduced ? 1.1 : 0.42 + 2.65 * (1 - (1 - t) ** 9);
+  const alpha = (1 - t) ** 1.45;
+  const count = reduced ? 6 : 13;
+  for (let i = 0; i < count; i++) {
+    const seed = i * 17.13 + angle;
+    const dir = angle + (2 * Math.PI * i) / count + 0.12 * Math.sin(seed);
+    const length = r * reach * (0.78 + 0.22 * Math.cos(seed * 3));
+    const kink = length * (i % 2 ? 1 : -1) * (0.055 + 0.04 * Math.sin(seed));
     c.save();
-    c.translate(0, side * r * (0.08 + 0.8 * sweep));
-    c.rotate(side * sweep * 0.15);
-    const beam = c.createLinearGradient(-length, 0, length, 0);
-    beam.addColorStop(0, "transparent");
-    beam.addColorStop(0.38, color);
-    beam.addColorStop(0.62, color);
-    beam.addColorStop(1, "transparent");
-    c.fillStyle = beam;
-    for (const width of [0.46, 0.16, 0.044]) {
-      const h = r * width * (1 - t);
-      c.globalAlpha =
-        (1 - t) ** (side ? 1.6 : 3) *
-        (width > 0.2 ? 0.16 : width > 0.1 ? 0.43 : 1);
-      c.beginPath();
-      c.ellipse(0, 0, length, h, 0, 0, 2 * Math.PI);
-      c.fill();
+    c.rotate(dir);
+    const bolt = new Path2D();
+    bolt.moveTo(0, 0);
+    bolt.lineTo(0.36 * length, kink);
+    bolt.lineTo(0.31 * length, -0.5 * kink);
+    bolt.lineTo(0.69 * length, 0.6 * kink);
+    bolt.lineTo(0.62 * length, -kink);
+    bolt.lineTo(length, 0);
+    if (i % 2 === 0) {
+      bolt.moveTo(0.36 * length, kink);
+      bolt.lineTo(0.51 * length, kink * 2.8);
+      bolt.lineTo(0.53 * length, kink * 2);
+      bolt.lineTo(0.76 * length, kink * 3.7);
     }
+    c.lineJoin = "bevel";
+    c.strokeStyle = ["#00ddff", "#ff2ca9", "#974aff"][i % 3];
+    const width = r * (0.055 + 0.04 * (i % 2)) * (1 - 0.7 * t);
+    c.globalAlpha = 0.23 * alpha;
+    c.lineWidth = width * 2.4;
+    c.stroke(bolt);
+    c.globalAlpha = alpha;
+    c.lineWidth = width;
+    c.stroke(bolt);
+    c.strokeStyle = "#ffffff";
+    c.lineWidth = width * 0.42;
+    c.stroke(bolt);
     c.restore();
   }
+  const size = r * (reduced ? 0.45 : 1.05);
+  const flare = c.createRadialGradient(0, 0, 0, 0, 0, size);
+  flare.addColorStop(0, "white");
+  flare.addColorStop(0.35, "#ffbcff");
+  flare.addColorStop(1, "transparent");
+  c.fillStyle = flare;
+  c.globalAlpha = (1 - t) ** 4;
+  c.fillRect(-size, -size, size * 2, size * 2);
   c.restore();
 }
