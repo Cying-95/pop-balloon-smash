@@ -1,3 +1,4 @@
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { matrix, responses, recoil } from "./matrix";
 import { phase, bounce, cueAge } from "./club";
 import { burstMs, reduced } from "./impact";
@@ -306,6 +307,90 @@ const slots = field.length;
 const toys = Array.from({ length: slots }, () =>
   [0, 1, 2].map((n) => balloon(["#ffda94", "#a4ecdc", "#ffb6cf"][n], n)),
 );
+// Outboard mount keeps all three finger silhouettes visible.
+function wristGun(bot: T.Group) {
+  const mount = group(bot, 0.94, -0.84, 0.38);
+  mount.rotation.z = 0.12;
+  const slide = group(mount);
+  const dark = new T.MeshStandardMaterial({
+    color: 0x23303e,
+    roughness: 0.32,
+    metalness: 0.48,
+  });
+  const shell = new T.MeshStandardMaterial({
+    color: 0xe1e8ee,
+    roughness: 0.31,
+    metalness: 0.24,
+  });
+  const light = new T.MeshBasicMaterial({ color: 0x62ffd2 });
+  const brass = new T.MeshStandardMaterial({ color: 0xff9133, roughness: 0.3 });
+  function panel(
+    parent: T.Group,
+    material: T.Material,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+  ) {
+    const part = new T.Mesh(
+      new RoundedBoxGeometry(w, h, d, 2, 0.045),
+      material,
+    );
+    part.position.set(x, y, z);
+    parent.add(part);
+    return part;
+  }
+  panel(mount, dark, -0.38, -0.27, 0, 1.1, 0.45, 0.35).rotation.z = -0.24;
+  panel(mount, shell, -0.4, -0.27, 0.18, 0.73, 0.23, 0.14).rotation.z = -0.24;
+  panel(mount, dark, 0, 0.28, 0, 0.47, 1.9, 0.48);
+  panel(mount, brass, 0, 0.68, 0.25, 0.3, 0.88, 0.08);
+  panel(mount, light, 0, 0.7, 0.3, 0.09, 0.78, 0.035);
+  for (const [y, r, len, mat] of [
+    [1.31, 0.19, 0.64, dark],
+    [1.59, 0.238, 0.23, shell],
+    [1.72, 0.21, 0.105, dark],
+    [1.76, 0.218, 0.04, light],
+  ] as const) {
+    const tube = new T.Mesh(new T.CylinderGeometry(r, r, len, 20), mat);
+    tube.position.y = y;
+    mount.add(tube);
+  }
+  panel(slide, shell, 0, 0.36, 0.17, 0.61, 1.63, 0.38);
+  panel(slide, dark, 0, 0.47, 0.365, 0.46, 1.26, 0.085);
+  panel(slide, light, 0, 0.76, 0.412, 0.094, 0.49, 0.026);
+  for (let j = 0; j < 3; j++)
+    panel(
+      slide,
+      shell,
+      0,
+      0.03 + j * 0.135,
+      0.42,
+      0.33,
+      0.051,
+      0.03,
+    ).rotation.z = 0.26;
+  panel(slide, brass, 0, -0.33, 0.37, 0.43, 0.085, 0.06);
+  const flash = group(mount, 0, 1.78, 0);
+  const core = new T.MeshBasicMaterial({ color: 0xfffbd5 });
+  for (const angle of [0, 0.52, -0.52]) {
+    const ray = new T.Mesh(
+      new T.ConeGeometry(angle ? 0.12 : 0.24, angle ? 0.66 : 1.3, 8),
+      angle ? light : core,
+    );
+    ray.rotation.z = angle;
+    ray.position.set(-Math.sin(angle) * 0.32, angle ? 0.27 : 0.62, 0);
+    flash.add(ray);
+  }
+  return (kick: number, rack: number) => {
+    mount.visible = matrix;
+    slide.position.y = -0.67 * rack - 0.21 * kick;
+    flash.visible = kick > 0.24;
+    flash.scale.setScalar(kick);
+  };
+}
+
 const bots = hands.map(() => {
   const bot = group(scene);
   const sleeve = group(bot);
@@ -324,6 +409,7 @@ const bots = hands.map(() => {
   return {
     bot,
     sleeve,
+    gun: wristGun(bot),
     poses: [0, 1, 2].map((n) => hand(bot, ivory, n, true)),
   };
 });
@@ -609,7 +695,7 @@ export function draw(
       b.position.y -= Math.sin(bubble.angle) * scale * u * 0.82;
     });
   });
-  bots.forEach(({ bot, sleeve, poses }, i) => {
+  bots.forEach(({ bot, sleeve, gun, poses }, i) => {
     const cursor = hands[i];
     bot.visible = active && cursor.pose >= 0 && t - cursor.seen < 170;
     poses.forEach((o, j) => (o.visible = j === cursor.pose));
@@ -633,6 +719,7 @@ export function draw(
           Math.max(0, Math.min(1, (age - 132) / 65, (318 - age) / 42)),
         );
       }
+    gun(kick, rack);
     sleeve.visible = matrix;
     sleeve.position.y = -1.03 - 0.86 * rack;
     bot.rotation.z = side * (0.65 + spring * 0.33 + 0.38 * kick - 0.22 * rack);

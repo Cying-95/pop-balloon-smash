@@ -269,7 +269,11 @@ function pop(
       const fx = a.createBufferSource();
       fx.buffer = strike;
       const level = a.createGain();
-      level.gain.value = (big ? 1.08 : 0.92) / Math.sqrt(1 + i);
+      const power = (big ? 1.08 : 0.92) / Math.sqrt(1 + i);
+      level.gain.setValueAtTime(power, burst);
+      // Bring the two metal slide clicks forward after the shot decays.
+      level.gain.setValueAtTime(power, burst + 0.138);
+      level.gain.linearRampToValueAtTime(power * 1.35, burst + 0.175);
       fx.connect(level).connect(bus);
       fx.start(burst);
       return;
