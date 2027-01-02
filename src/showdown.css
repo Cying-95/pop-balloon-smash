@@ -475,7 +475,12 @@ body.matrix {
 }
 #ready.discoCue:not([hidden]) {
   --unit: min(1vh, 0.5625vw);
-  background: #06090e url(/deck.png) center/contain no-repeat;
+  background:
+    radial-gradient(ellipse at 49% 49%, #480b6044 18%, transparent 50%),
+    linear-gradient(125deg, #a637ef44, #40086933 45%, #e6159444),
+    linear-gradient(150deg, #ab44f6b5, #9928eaeb 45%, #ff3eb2c9),
+    #210625 url(/deck.png) center/contain no-repeat;
+  background-blend-mode: screen, screen, color, normal;
 }
 #ready.discoCue canvas {
   display: block;
@@ -488,12 +493,16 @@ body.matrix {
 .discoCue .cueDigit,
 .discoCue .cueGuide {
   position: absolute;
-  color: #fff6d9;
+  color: #fff6ff;
   margin-left: calc(-2.6 * var(--unit));
-  text-shadow: 0 0 1em #ffc59144;
+  text-shadow: 0 0 1em #ff69e988;
 }
 .discoCue .cueDigit {
-  background: none;
+  background: linear-gradient(#fff 28%, #ffe2fe 55%, #e69aff 89%);
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 0.35vh 0 #a12c9a) drop-shadow(0 0 2vh #ff43d77a);
   box-shadow: none;
   width: auto;
   aspect-ratio: auto;
@@ -507,5 +516,5 @@ body.matrix {
 .discoCue .cueGuide {
   margin-top: calc(38 * var(--unit));
   font-size: calc(2.55 * var(--unit));
-  color: #a4fbff;
+  color: #f9dbff;
 }
