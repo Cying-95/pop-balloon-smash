@@ -1,4 +1,4 @@
-import { matrix, responses } from "./matrix";
+import { matrix, responses, recoil } from "./matrix";
 import { phase, bounce, cueAge } from "./club";
 import { burstMs, reduced } from "./impact";
 import * as T from "three";
@@ -229,6 +229,21 @@ function balloon(color: string, pose: number) {
   }
   const mouth = g.children[g.children.length - 1];
   const gasp = ball(g, ink, 0, -0.52, 0.68, 0.094, 0.136, 0.035);
+  const brows = [-1, 1].map((side) =>
+    ball(g, ink, 0.294 * side, -0.084, 0.714, 0.137, 0.026, 0.024),
+  );
+  const sweat = ball(
+    g,
+    "#52d5ff",
+    0.58,
+    -0.15,
+    0.62,
+    0.072,
+    0.126,
+    0.044,
+    -0.25,
+  );
+  const tongue = ball(g, "#ff506e", 0, -0.596, 0.72, 0.093, 0.096, 0.038);
   const tie = new T.Mesh(new T.ConeGeometry(0.125, 0.19, 16), skin);
   tie.position.y = -1.09;
   g.add(tie);
@@ -270,7 +285,19 @@ function balloon(color: string, pose: number) {
       -0.56,
     );
   }
-  return { g, eyes, skin, headphones, shades, dent, mouth, gasp };
+  return {
+    g,
+    eyes,
+    skin,
+    headphones,
+    shades,
+    dent,
+    mouth,
+    gasp,
+    brows,
+    sweat,
+    tongue,
+  };
 }
 import { cocoa, targetFor, field, hands } from "./flow";
 for (const color of [...colors, cocoa])
@@ -281,7 +308,24 @@ const toys = Array.from({ length: slots }, () =>
 );
 const bots = hands.map(() => {
   const bot = group(scene);
-  return { bot, poses: [0, 1, 2].map((n) => hand(bot, ivory, n, true)) };
+  const sleeve = group(bot);
+  for (const [y, length, color] of [
+    [0, 0.36, graphite],
+    [0.17, 0.043, "#78ffcd"],
+    [-0.17, 0.045, orange],
+  ] as const) {
+    const band = new T.Mesh(
+      new T.CylinderGeometry(0.446, 0.446, length, 28),
+      new T.MeshStandardMaterial({ color, metalness: 0.38, roughness: 0.28 }),
+    );
+    band.position.y = y;
+    sleeve.add(band);
+  }
+  return {
+    bot,
+    sleeve,
+    poses: [0, 1, 2].map((n) => hand(bot, ivory, n, true)),
+  };
 });
 const bursts = toys.map((_, i) => {
   const wave = new T.Mesh(
@@ -365,7 +409,22 @@ export function draw(
     const main = i % 2 === 0;
     const round = b.born;
     variants.forEach(
-      ({ g, eyes, skin, headphones, shades, dent, mouth, gasp }, j) => {
+      (
+        {
+          g,
+          eyes,
+          skin,
+          headphones,
+          shades,
+          dent,
+          mouth,
+          gasp,
+          brows,
+          sweat,
+          tongue,
+        },
+        j,
+      ) => {
         g.visible = visible && j === p && !burst;
         if (!g.visible) return;
         headphones.visible = active && b.dj && !b.shades;
@@ -412,9 +471,27 @@ export function draw(
         const response = matrix ? responses.get(b) : undefined;
         const fear = response?.amount ?? 0;
         const alarm = response?.scared ? fear : 0;
-        mouth.visible = alarm < 0.4;
+        const mood = response?.mood ?? 0;
+        const reacting = fear > 0.32;
+        const panic = reacting && response?.scared;
+        const playful = reacting && !panic;
+        const flinch = panic && mood === 1 && fear > 0.58;
+        brows.forEach((brow, j) => {
+          brow.visible = reacting;
+          brow.rotation.z = (j ? 1 : -1) * (panic ? -0.52 : 0.47) * fear;
+          brow.position.y = -0.09 + (playful && j === mood ? 0.092 : 0);
+        });
+        sweat.visible = !!panic && mood !== 1;
+        sweat.position.y = -0.06 - fear * 0.32;
+        tongue.visible = playful && mood === 1;
+        mouth.visible = !panic && !tongue.visible;
         gasp.visible = !mouth.visible;
-        gasp.scale.y = 0.08 + 0.12 * alarm;
+        gasp.scale.y = flinch
+          ? 0.045
+          : tongue.visible
+            ? 0.098
+            : 0.07 + 0.12 * alarm;
+        gasp.scale.x = flinch ? 0.19 : mood === 2 ? 0.072 : 0.123;
         dent.w = 0;
         if (response && fear > 0.01 && !reduced) {
           dent.set(
@@ -442,9 +519,17 @@ export function draw(
             e.scale.y +=
               fear * ((response?.scared ? 2.3 : k ? 0.22 : 1.3) - e.scale.y);
             e.position.y += fear * 0.065;
+            if (flinch) {
+              e.scale.y = 0.24;
+              e.scale.x = 2.04;
+            }
+            if (playful && mood === 2) e.scale.y = 0.39;
+            if (playful && mood === 1) e.scale.y = 1.54;
+            if (panic && mood === 2) e.scale.x = 1.1;
           }
           e.rotation.z =
-            (k ? 1 : -1) * (tint === cocoa ? 0.34 : elapsed >= 0 ? 0.57 : 0);
+            (k ? 1 : -1) *
+            (flinch ? 0.52 : tint === cocoa ? 0.34 : elapsed >= 0 ? 0.57 : 0);
         });
       },
     );
@@ -505,7 +590,7 @@ export function draw(
       b.position.y -= Math.sin(bubble.angle) * scale * u * 0.82;
     });
   });
-  bots.forEach(({ bot, poses }, i) => {
+  bots.forEach(({ bot, sleeve, poses }, i) => {
     const cursor = hands[i];
     bot.visible = active && cursor.pose >= 0 && t - cursor.seen < 170;
     poses.forEach((o, j) => (o.visible = j === cursor.pose));
@@ -515,7 +600,23 @@ export function draw(
     const spring = reduced
       ? 0
       : Math.exp(-elapsed / 95) * Math.sin(elapsed * 0.037);
-    bot.rotation.z = side * (0.65 + spring * 0.33);
+    const events = recoil.get(cursor) ?? [];
+    while (events.length && t - events[0] > 450) events.shift();
+    let kick = 0,
+      rack = 0;
+    if (matrix && !reduced)
+      for (const start of events) {
+        const age = t - start;
+        if (age < 0) continue;
+        kick = Math.max(kick, Math.exp(-age / 65));
+        rack = Math.max(
+          rack,
+          Math.max(0, Math.min(1, (age - 132) / 65, (318 - age) / 42)),
+        );
+      }
+    sleeve.visible = matrix;
+    sleeve.position.y = -1.03 - 0.86 * rack;
+    bot.rotation.z = side * (0.65 + spring * 0.33 + 0.38 * kick - 0.22 * rack);
     for (const f of poses[Math.max(0, cursor.pose)].children)
       if (f instanceof T.Group) f.scale.y = 1 + 0.25 * spring;
     bot.position.set(
@@ -524,6 +625,7 @@ export function draw(
       4,
     );
     bot.scale.set(side * k, k, k);
+    bot.translateY(-k * (kick * 0.8 + rack * 0.19));
   });
   renderer.render(scene, camera);
 }

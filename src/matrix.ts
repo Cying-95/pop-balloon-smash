@@ -90,10 +90,17 @@ function drawPulse(c: CanvasRenderingContext2D, t: number) {
   c.restore();
 }
 
+export const recoil = new Map<Cursor, number[]>();
+export function fire(hand: Cursor, time: number) {
+  const events = recoil.get(hand) ?? [];
+  events.push(time);
+  recoil.set(hand, events);
+}
+let personality = 0;
 let locked: Bubble | undefined;
 export const responses = new Map<
   Bubble,
-  { amount: number; x: number; y: number; scared: boolean }
+  { amount: number; x: number; y: number; scared: boolean; mood: number }
 >();
 const shots: { x: number; y: number; time: number; angle: number }[] = [];
 export function setMatrix(on: boolean) {
@@ -102,6 +109,7 @@ export function setMatrix(on: boolean) {
   owner = undefined;
   pulse = undefined;
   responses.clear();
+  recoil.clear();
   locked = undefined;
   lastFrame = nextSpawn = 0;
   shots.length = 0;
@@ -251,7 +259,13 @@ export function volley(t: number, ms: number) {
         vx: speed * Math.cos(dir),
         vy: speed * Math.sin(dir),
       });
-      responses.set(b, { amount: 0, x: 0, y: 0, scared: false });
+      responses.set(b, {
+        amount: 0,
+        x: 0,
+        y: 0,
+        scared: false,
+        mood: personality++ % 3,
+      });
       nextSpawn = ms + 130;
     }
   }

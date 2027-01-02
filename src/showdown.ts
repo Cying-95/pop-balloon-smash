@@ -1,4 +1,4 @@
-import { matrixDemo, matrix, approach, shot, tracers } from "./matrix";
+import { matrixDemo, matrix, fire, approach, shot, tracers } from "./matrix";
 import {
   demo,
   duration,
@@ -205,6 +205,17 @@ function paint(t: number) {
   }
   while (effects.length && t - effects[0].time > 680) effects.shift();
 }
+let strike: AudioBuffer | undefined;
+async function loadStrike(a: AudioContext) {
+  if (strike) return;
+  try {
+    const response = await fetch("./strike.wav");
+    if (response.ok)
+      strike = await a.decodeAudioData(await response.arrayBuffer());
+  } catch {
+    /* Keep the procedural shot available offline. */
+  }
+}
 let noise: AudioBuffer | undefined;
 let limiter: DynamicsCompressorNode | undefined;
 function getNoise(a: AudioContext) {
@@ -254,6 +265,15 @@ function pop(
     node.stop(when + length);
   };
   if (matrix) {
+    if (strike) {
+      const fx = a.createBufferSource();
+      fx.buffer = strike;
+      const level = a.createGain();
+      level.gain.value = (big ? 1.08 : 0.92) / Math.sqrt(1 + i);
+      fx.connect(level).connect(bus);
+      fx.start(burst);
+      return;
+    }
     // Short fly-by, supersonic crack and a quieter reflected tail.
     for (const [offset, rate, level, length] of [
       [0, 2.5, 0.64, 0.052],
@@ -355,7 +375,9 @@ async function begin() {
     if (window.AudioContext) {
       audio ??= new AudioContext({ latencyHint: "interactive" });
       void audio.resume();
-      ready = prepare(audio).then(() => volume(sound));
+      ready = Promise.all([prepare(audio), loadStrike(audio)]).then(() =>
+        volume(sound),
+      );
     }
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: "user", width: 640, height: 480 },
@@ -500,6 +522,7 @@ function track(t: number) {
       const strong = h.count >= 3 || combo % 5 === 0;
       const delay = Math.min(n * 35, 140);
       b.pop = t + delay;
+      if (matrix) fire(h, b.pop + burstMs);
       b.angle = angle;
       b.power = (strong ? 1.4 : 1) + (hot ? 0.2 : 0);
       freeze = Math.max(freeze, b.pop + (strong ? 86 : 32));
