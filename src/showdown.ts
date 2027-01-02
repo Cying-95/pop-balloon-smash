@@ -462,7 +462,7 @@ async function begin() {
     if (demo) {
       start = performance.now();
       if (!feverDemo)
-        showIntro(matrixDemo ? "matrix" : "disco", start, audio, sound);
+        showIntro(matrixDemo ? "matrix" : "disco", start, audio, sound, strike);
     }
     effects.length = 0;
     document.body.classList.add("play");
@@ -564,7 +564,8 @@ function track(t: number) {
       total++;
       best = Math.max(best, combo);
       const hot = frenzy(t, start);
-      if (b.dj) showIntro(b.shades ? "matrix" : "disco", t, audio, sound);
+      if (b.dj)
+        showIntro(b.shades ? "matrix" : "disco", t, audio, sound, strike);
       const result = hot ? reward(t, h, b) : undefined;
       if (!hot && h.count >= 2)
         shout("×" + h.count + " " + ["SMASH!", "SQUISH!", "SLICE!"][shape], t);
