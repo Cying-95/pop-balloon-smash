@@ -469,3 +469,43 @@ body.matrix {
   display: block;
   mix-blend-mode: screen;
 }
+#ready canvas,
+.discoCue .cueDigit:after {
+  display: none;
+}
+#ready.discoCue:not([hidden]) {
+  --unit: min(1vh, 0.5625vw);
+  background: #06090e url(/deck.png) center/contain no-repeat;
+}
+#ready.discoCue canvas {
+  display: block;
+  margin: auto;
+  width: calc(78 * var(--unit));
+  height: calc(78 * var(--unit));
+  transform: translate(-1.7%, -1.8%);
+}
+.discoCue .cueName,
+.discoCue .cueDigit,
+.discoCue .cueGuide {
+  position: absolute;
+  color: #fff6d9;
+  margin-left: calc(-2.6 * var(--unit));
+  text-shadow: 0 0 1em #ffc59144;
+}
+.discoCue .cueDigit {
+  background: none;
+  box-shadow: none;
+  width: auto;
+  aspect-ratio: auto;
+  font: 1000 calc(36 * var(--unit))/1 system-ui;
+}
+.discoCue .cueName {
+  font-size: calc(5.5 * var(--unit));
+  letter-spacing: -0.035em;
+  margin-bottom: calc(39 * var(--unit));
+}
+.discoCue .cueGuide {
+  margin-top: calc(38 * var(--unit));
+  font-size: calc(2.55 * var(--unit));
+  color: #a4fbff;
+}

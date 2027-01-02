@@ -1,4 +1,10 @@
-import { advanceIntro, cancelIntro, introVolume, showIntro } from "./intro";
+import {
+  loadDJ,
+  advanceIntro,
+  cancelIntro,
+  introVolume,
+  showIntro,
+} from "./intro";
 import {
   feverDemo,
   comboDisplay,
@@ -414,9 +420,11 @@ async function begin() {
     if (window.AudioContext) {
       audio ??= new AudioContext({ latencyHint: "interactive" });
       void audio.resume();
-      ready = Promise.all([prepare(audio), loadStrike(audio)]).then(() =>
-        volume(sound),
-      );
+      ready = Promise.all([
+        prepare(audio),
+        loadStrike(audio),
+        loadDJ(audio),
+      ]).then(() => volume(sound));
     }
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: "user", width: 640, height: 480 },
