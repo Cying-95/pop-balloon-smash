@@ -1,8 +1,9 @@
+import { feverDemo } from "./fever";
 import { matrixDemo, matrix, inFocus, setMatrix, volley } from "./matrix";
 import { field, cocoa, pastels } from "./flow";
 import { reduced } from "./impact";
 export const demo =
-  matrixDemo || new URLSearchParams(location.search).has("disco");
+  feverDemo || matrixDemo || new URLSearchParams(location.search).has("disco");
 export const duration = demo ? 18 : 60;
 let shadesFirst = Math.random() < 0.5;
 let began = -1,
@@ -213,10 +214,14 @@ export function enter(t: number, useMatrix = matrixDemo) {
 }
 export function frenzy(t: number, start: number) {
   return (
-    !demo && start > 0 && (began >= 0 ? t - began >= 18000 : t - start >= 42000)
+    feverDemo ||
+    (!demo &&
+      start > 0 &&
+      (began >= 0 ? t - began >= 18000 : t - start >= 42000))
   );
 }
 export function schedule(t: number, start: number) {
+  if (feverDemo) return false;
   const age = t - start;
   if (began >= 0) {
     const ms = t - began;
@@ -423,4 +428,18 @@ export function lights(c: CanvasRenderingContext2D) {
     }
   }
   c.restore();
+}
+
+export function finaleMusic() {
+  if (!gain || !buffer) return;
+  source = gain.context.createBufferSource();
+  source.buffer = buffer;
+  source.loop = true;
+  source.loopStart = (4 * 60) / 156;
+  source.loopEnd = (44 * 60) / 156;
+  source.playbackRate.value = 1.045;
+  const mix = gain.context.createGain();
+  mix.gain.value = 0.58;
+  source.connect(mix).connect(gain);
+  source.start();
 }

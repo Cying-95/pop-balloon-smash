@@ -1,3 +1,11 @@
+import {
+  feverDemo,
+  resetFever,
+  celebrate,
+  fountains,
+  reward,
+  multiplier,
+} from "./fever";
 import { matrixDemo, matrix, fire, approach, shot, tracers } from "./matrix";
 import {
   demo,
@@ -11,6 +19,7 @@ import {
   lights,
   phase,
   resetClub,
+  finaleMusic,
   frenzy,
 } from "./club";
 import { impact, burstMs, reduced } from "./impact";
@@ -130,6 +139,7 @@ function paint(t: number) {
     }
     ctx.restore();
   }
+  if (hot) celebrate(ctx, t);
   lights(ctx);
   if (matrix) tracers(ctx, t);
   paintMess(ctx, t);
@@ -357,6 +367,7 @@ function swish(miss = false) {
 function finish(msg = "石头克剪刀 · 剪刀克布 · 布克石头") {
   session++;
   resetClub();
+  resetFever();
   clearMess();
   active = false;
   (video.srcObject as MediaStream | null)?.getTracks().forEach((s) => s.stop());
@@ -416,7 +427,7 @@ async function begin() {
     resetFlow(performance.now());
     if (demo) {
       start = performance.now();
-      enter(start);
+      if (!feverDemo) enter(start);
     }
     effects.length = 0;
     document.body.classList.add("play");
@@ -519,11 +530,16 @@ function track(t: number) {
       best = Math.max(best, combo);
       const hot = frenzy(t, start);
       if (b.dj) enter(t, b.shades);
-      if (h.count >= 2)
+      const result = hot ? reward(t, h, b) : undefined;
+      if (result?.milestone)
+        shout(result.duo ? "DUO +500 • 4×" : result.chain + " COMBO • 4×", t);
+      else if (result?.duo) shout("DUO +500", t);
+      else if (h.count >= 2 && (!hot || t >= shoutUntil))
         shout("×" + h.count + " " + ["SMASH!", "SQUISH!", "SLICE!"][shape], t);
-      else if (combo === 3 || combo === 6)
+      else if (!hot && (combo === 3 || combo === 6))
         shout(combo === 3 ? "NICE!" : "AWESOME!", t);
-      const strong = h.count >= 3 || combo % 5 === 0;
+      const strong =
+        !!result?.duo || !!result?.milestone || h.count >= 3 || combo % 5 === 0;
       const delay = Math.min(n * 35, 140);
       b.pop = t + delay;
       if (matrix) fire(h, b.pop + burstMs);
@@ -547,7 +563,8 @@ function track(t: number) {
         );
       }
       const bonus =
-        (100 + 25 * Math.min(4, combo - 1)) * (frenzy(t, start) ? 2 : 1);
+        (100 + 25 * Math.min(4, combo - 1)) * (hot ? multiplier(t) : 1) +
+        (result?.duo ? 500 : 0);
       points += bonus;
       effects.push({
         ...b,
@@ -560,7 +577,11 @@ function track(t: number) {
   }
 }
 text("clock", demo ? "00:18" : "01:00");
-if (demo) text("cam", matrixDemo ? "试玩 MATRIX" : "试玩 DISCO");
+if (demo)
+  text(
+    "cam",
+    feverDemo ? "试玩 FEVER" : matrixDemo ? "试玩 MATRIX" : "试玩 DISCO",
+  );
 el("cam").onclick = begin;
 el("reset").onclick = () => {
   finish();
@@ -594,7 +615,18 @@ function tick() {
         accent(e.lane, e.x, e.y);
         if (!reduced) ripple(e);
       }
-    if (remaining > 0 && !schedule(t, start)) flow(t, t < freeze, fever);
+    if (remaining > 0 && !schedule(t, start)) {
+      if (fever) {
+        if (!document.body.classList.contains("fever")) {
+          clearMess();
+          combo = 0;
+          hit = -Infinity;
+          finaleMusic();
+          shout("FEVER!", t);
+        }
+        fountains(t, remaining);
+      } else flow(t, t < freeze, false);
+    }
     if (remaining > 0)
       try {
         track(t);
@@ -613,20 +645,15 @@ function tick() {
     if (t - hit > 1550) combo = 0;
     text(
       "mode",
-      matrix
-        ? "BULLET TIME"
-        : phase >= 0
-          ? "DISCO"
-          : total + " POPS  •  " + best + " BEST",
+      fever
+        ? "FEVER  •  " + multiplier(t) + "× PTS"
+        : matrix
+          ? "BULLET TIME"
+          : phase >= 0
+            ? "DISCO"
+            : total + " POPS  •  " + best + " BEST",
     );
-    text(
-      "title",
-      combo >= 2
-        ? (fever ? "FEVER  " : "") + combo + "× COMBO"
-        : fever
-          ? "FEVER"
-          : "",
-    );
+    text("title", combo >= 2 ? combo + "× COMBO" : fever ? "DOUBLE POP" : "");
     text(
       "hint",
       !hands.some((h) => t - h.seen < 200)
@@ -634,7 +661,7 @@ function tick() {
         : !start
           ? "划过你能克制的气球"
           : fever
-            ? "双倍得分 · 尽情挥手！"
+            ? "双手同步 +500 · 每 5 连击开启 4 倍得分"
             : phase >= 0
               ? "石头克剪刀 · 剪刀克布 · 布克石头"
               : "换手势击破气球",

@@ -334,3 +334,34 @@ body.matrix {
   filter: drop-shadow(0 0 9px #04ff96);
   -webkit-text-stroke: 0;
 }
+.fever section {
+  top: 11%;
+}
+.fever #mode {
+  display: block;
+  font: italic 950 min(4vw, 3.8vh) system-ui;
+  color: #b01959;
+  letter-spacing: 0.04em;
+}
+.fever h1 {
+  color: #ff6535;
+  -webkit-text-stroke: 1px white;
+  filter: drop-shadow(0 3px 0 #9c2148);
+}
+.fever #feedback {
+  color: #ffcf39;
+  -webkit-text-stroke: 1px #80295b;
+  text-shadow: 0 3px 0 #80295b;
+}
+.fever #hint {
+  background: #fff9;
+  border-radius: 30px;
+  padding: 0.3em 1em;
+}
+.fever #bar {
+  display: none;
+}
+.fever #hint {
+  width: fit-content;
+  margin-inline: auto;
+}
