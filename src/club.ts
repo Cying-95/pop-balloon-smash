@@ -110,7 +110,7 @@ let score: AudioBuffer | undefined,
   tone: BiquadFilterNode | undefined,
   level: GainNode | undefined;
 let focused = false;
-const soundtrack = fetch("./matrix.mp3")
+const soundtrack = fetch("./matrix.mp3?v=2")
   .then((r) => r.arrayBuffer())
   .catch(() => null);
 const music = fetch("./club.mp3?v=4")
